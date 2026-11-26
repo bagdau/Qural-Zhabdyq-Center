@@ -25,6 +25,13 @@ curl -fsS http://127.0.0.1:5460/api/health
 
 ```sh
 cd /home/baga/apps/qural-zhabdyq-center
+sudo sh docker/activate-server-https.sh
+```
+
+Скрипт `sudo` құпиясөзін және Certbot қажет етсе тіркеу email-ін терминалда сұрайды. Ол тек осы доменге жаңа Nginx конфигурациясын қосады. Қолмен орындау қажет болса, дәл осы қадамдар:
+
+```sh
+cd /home/baga/apps/qural-zhabdyq-center
 sudo mkdir -p /var/www/certbot
 sudo cp docker/nginx.acme.conf /etc/nginx/sites-available/qural.senim-office.kz
 sudo ln -s /etc/nginx/sites-available/qural.senim-office.kz /etc/nginx/sites-enabled/qural.senim-office.kz
