@@ -119,11 +119,12 @@ test('PostgreSQL migration, legacy import, authorization and Vercel API routes',
       void dispatch(req, res);
     }
   });
-  const call = (path, { method = 'GET', cookie, body, csrf = true } = {}) => fetch(origin + '/api/' + path, {
+  const call = (path, { method = 'GET', cookie, body, csrf = true, requestOrigin } = {}) => fetch(origin + '/api/' + path, {
     method,
     headers: {
       ...(cookie && { Cookie: cookie }),
       ...(method !== 'GET' && csrf && { 'X-CampusAsset-Request': '1' }),
+      ...(requestOrigin && { Origin: requestOrigin }),
       ...(body && { 'Content-Type': 'application/json' })
     },
     body: body && JSON.stringify(body)
@@ -147,6 +148,7 @@ test('PostgreSQL migration, legacy import, authorization and Vercel API routes',
   const teacher = await login('teacher');
   const admin = await login('admin');
   assert.equal((await call('assets', { method: 'POST', cookie: admin, body: asset, csrf: false })).status, 403);
+  assert.equal((await call('assets', { method: 'POST', cookie: admin, body: asset, requestOrigin: 'https://evil.example' })).status, 403);
   assert.equal((await call('assets', { method: 'POST', cookie: teacher, body: asset })).status, 403);
   assert.equal((await call('assets/' + asset.id, { method: 'PUT', cookie: teacher, body: asset })).status, 403);
   assert.equal((await call('assets/' + asset.id, { method: 'DELETE', cookie: teacher })).status, 403);
@@ -158,13 +160,16 @@ test('PostgreSQL migration, legacy import, authorization and Vercel API routes',
   const journal = await (await call('checks', { cookie: teacher })).json();
   assert.equal(journal.checks.find(check => check.assetId === deleted).note, 'Original note');
 
-  const result = await call('assets/' + asset.id + '/check', { method: 'POST', cookie: teacher,
-    body: { result: 'Сәйкес', inspector: 'Forged name', note: 'Complete' } });
+  const checkBody = { result: 'Сәйкес', inspector: 'Forged name', note: 'Complete', submissionId: randomUUID() };
+  const result = await call('assets/' + asset.id + '/check', { method: 'POST', cookie: teacher, body: checkBody });
   assert.equal(result.status, 201);
   const { check } = await result.json();
   assert.equal(check.inspector, 'teacher Name');
   const saved = await owner.query('select inspector_id from campusasset.inspections where id=$1', [check.id]);
   assert.equal(saved.rows[0].inspector_id, users.teacher.id);
+  const repeated = await call('assets/' + asset.id + '/check', { method: 'POST', cookie: teacher, body: checkBody });
+  assert.equal((await repeated.json()).check.id, check.id);
+  assert.equal((await owner.query('select count(*)::int as count from campusasset.inspections where submission_id=$1', [checkBody.submissionId])).rows[0].count, 1);
 
   const { origins } = await (await call('qr-origins', { cookie: teacher })).json();
   assert.deepEqual(origins, ['https://assets.example.edu']);

@@ -1,0 +1,38 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: campusasset_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test-password
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d campusasset_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: test-password
+      CAMPUSASSET_TEST_OWNER_URL: postgresql://postgres:test-password@127.0.0.1:5432/campusasset_test
+      CAMPUSASSET_TEST_DATABASE_URL: postgresql://campusasset_app:app-password@127.0.0.1:5432/campusasset_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Prepare isolated PostgreSQL
+        run: |
+          psql -h 127.0.0.1 -U postgres -d campusasset_test -v ON_ERROR_STOP=1 -c 'create role anon nologin' -c 'create role authenticated nologin' -c 'create role service_role nologin'
+          psql -h 127.0.0.1 -U postgres -d campusasset_test -v ON_ERROR_STOP=1 -f supabase/migrations/202611250001_campusasset.sql
+          psql -h 127.0.0.1 -U postgres -d campusasset_test -v ON_ERROR_STOP=1 -c "create role campusasset_app login password 'app-password'" -c 'grant campusasset_runtime to campusasset_app'
+          psql -h 127.0.0.1 -U postgres -d campusasset_test -v ON_ERROR_STOP=1 -f supabase/migrations/202611260001_audit_idempotency.sql
+      - run: npm test
+      - run: npm run build

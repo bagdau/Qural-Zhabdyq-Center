@@ -8,3 +8,5 @@ data/db.json.tmp
 .env.*
 !.env.example
 dist/
+dist-web/
+dist-api/

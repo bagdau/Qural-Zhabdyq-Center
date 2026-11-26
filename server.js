@@ -41,6 +41,6 @@ if (require.main === module) {
     if (!process.env[key]) throw new Error(`${key} is required. See .env.example.`);
   }
   publicOrigin(process.env.PUBLIC_APP_ORIGIN);
-  server.listen(port, host, () => console.log(`CampusAsset: http://${host === '::1' ? '[::1]' : host}:${port}`));
+  server.listen(port, host, () => console.log(`Qural-Zhabdyq Center: http://${host === '::1' ? '[::1]' : host}:${port}`));
 }
 module.exports = { server, csvEscape };

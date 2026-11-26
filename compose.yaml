@@ -1,0 +1,70 @@
+services:
+  db:
+    image: postgres:17-alpine
+    user: postgres
+    environment:
+      POSTGRES_DB: campusasset_local
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${LOCAL_POSTGRES_PASSWORD:?Set LOCAL_POSTGRES_PASSWORD}
+    volumes:
+      - campusasset_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d campusasset_local"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  migrate:
+    image: postgres:17-alpine
+    user: postgres
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: campusasset_local
+      POSTGRES_PASSWORD: ${LOCAL_POSTGRES_PASSWORD:?Set LOCAL_POSTGRES_PASSWORD}
+      LOCAL_APP_PASSWORD: ${LOCAL_APP_PASSWORD:?Set LOCAL_APP_PASSWORD}
+    volumes:
+      - ./supabase/migrations:/migrations:ro
+      - ./docker/migrate.sh:/migrate.sh:ro
+    entrypoint: ["sh", "/migrate.sh"]
+    restart: "no"
+  api:
+    build: { context: ., dockerfile: Dockerfile.api }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://campusasset_app:${LOCAL_APP_PASSWORD:?Set LOCAL_APP_PASSWORD}@db:5432/campusasset_local
+      DATABASE_LOCAL_NO_TLS: "1"
+      SUPABASE_URL: ${SUPABASE_URL:?Set SUPABASE_URL}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:?Set SUPABASE_PUBLISHABLE_KEY}
+      PUBLIC_APP_ORIGIN: ${PUBLIC_APP_ORIGIN:?Set PUBLIC_APP_ORIGIN}
+      LOCAL_WEB_ORIGIN: http://localhost:8080
+      SECURE_COOKIES: "0"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+  web:
+    build: { context: ., dockerfile: Dockerfile.web }
+    depends_on:
+      api: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+  seed:
+    image: postgres:17-alpine
+    user: postgres
+    profiles: ["seed"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment:
+      PGPASSWORD: ${LOCAL_POSTGRES_PASSWORD:?Set LOCAL_POSTGRES_PASSWORD}
+    volumes:
+      - ./docker/seed.sql:/seed.sql:ro
+    entrypoint: ["psql", "-v", "ON_ERROR_STOP=1", "-h", "db", "-U", "postgres", "-d", "campusasset_local", "-f", "/seed.sql"]
+volumes:
+  campusasset_pgdata:

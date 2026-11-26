@@ -134,7 +134,7 @@ function lockSession(message = '') {
   $('dashboardSamples').hidden = true;
   $('roomFilter').replaceChildren(new Option('Барлық кабинеттер', ''));
   $('search').value = $('statusFilter').value = $('qrLink').value = '';
-  document.title = 'Жүйеге кіру — CampusAsset';
+  document.title = 'Жүйеге кіру — Qural-Zhabdyq Center';
   notice($('loginError'), message, true);
 }
 async function loadWorkspace(user) {
@@ -249,7 +249,7 @@ function showView(view) {
   });
   $('breadcrumb').textContent = view === 'details' ? 'Цифрлық паспорт'
     : document.querySelector(`[data-tab="${active}"] span:last-child`).textContent;
-  document.title = `${$('breadcrumb').textContent} — CampusAsset`;
+  document.title = `${$('breadcrumb').textContent} — Qural-Zhabdyq Center`;
 }
 function go(tab) {
   ++routeVersion;
@@ -542,7 +542,7 @@ function configure() {
     try {
       const blob = await request('/api/export.csv', {}, true);
       const href = URL.createObjectURL(blob);
-      const link = Object.assign(document.createElement('a'), { href, download: 'campusasset-export.csv' });
+      const link = Object.assign(document.createElement('a'), { href, download: 'qural-zhabdyq-center.csv' });
       document.body.append(link);
       link.click();
       link.remove();
