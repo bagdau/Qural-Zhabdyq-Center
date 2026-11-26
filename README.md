@@ -3,6 +3,11 @@
 
 Университеттің компьютерлері мен құрамдас жабдықтарын QR-код арқылы түгендеу. Жаңа оқшауланған стенд React + TypeScript, Node.js + TypeScript және PostgreSQL Docker Compose арқылы іске қосылады. Бұрынғы Vercel нұсқасы репозиторийде сақталған. [Контейнерлік стендті іске қосу, резервтік көшіру және қалпына келтіру](docs/container-pilot.md).
 
+## Жобаға үлес қосқандар
+
+- [@bagdau](https://github.com/bagdau) — жоба иесі және әзірлеуші.
+- Codex (OpenAI) — код жазуға және тексеруге көмектескен AI көмекші.
+
 Жергілікті `.env` дайын. `docker compose up --build -d` пәрменінен кейін `http://localhost:8080` ашыңыз. Бастапқы сынақ тіркелгілері: `admin@local.test` / `admin123` және `teacher@local.test` / `teacher123`. Қызметкер мен маман тіркелгілерін әкімші «Пайдаланушылар» экранында жасайды.
 
 Жергілікті Compose `http://localhost:8080` мекенжайын тек компьютердің өзіне ашады. Бір Wi-Fi желісіндегі телефоннан HTTPS арқылы ашу үшін `.env` файлына компьютердің Wi-Fi IPv4 адресін `LAN_HOST_IP` ретінде жазып, `docker compose -f compose.yaml -f compose.lan.yaml up -d --build api-lan lan-proxy` орындаңыз. Телефон адресі: `https://<LAN_HOST_IP>:8443/`. Сертификатты телефонға сенімді ету, Windows брандмауэрі және ескі QR бойынша толық нұсқаулық: [docs/lan-wifi.md](docs/lan-wifi.md). API контейнерінің порты сыртқа жарияланбайды.
