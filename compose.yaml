@@ -67,6 +67,10 @@ services:
       auth: { condition: service_healthy }
     environment:
       LOCAL_AUTH_JWT_SECRET: ${LOCAL_AUTH_JWT_SECRET:?Set LOCAL_AUTH_JWT_SECRET}
+      LOCAL_ADMIN_EMAIL: ${LOCAL_ADMIN_EMAIL:?Set LOCAL_ADMIN_EMAIL}
+      LOCAL_ADMIN_PASSWORD: ${LOCAL_ADMIN_PASSWORD:?Set LOCAL_ADMIN_PASSWORD}
+      LOCAL_TEACHER_EMAIL: ${LOCAL_TEACHER_EMAIL:?Set LOCAL_TEACHER_EMAIL}
+      LOCAL_TEACHER_PASSWORD: ${LOCAL_TEACHER_PASSWORD:?Set LOCAL_TEACHER_PASSWORD}
     volumes:
       - ./docker/bootstrap-auth.mjs:/bootstrap-auth.mjs:ro
     entrypoint: ["node", "/bootstrap-auth.mjs"]

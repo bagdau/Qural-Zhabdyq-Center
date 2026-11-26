@@ -3,8 +3,8 @@ async function request(path, options = {}) {
   return fetch(origin + '/api/' + path, { ...options, headers: { Origin: origin, 'X-CampusAsset-Request': '1', ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers }, cache: 'no-store' });
 }
 for (const [email, password, role] of [
-  ['admin@local.test', 'admin123', 'admin'],
-  ['teacher@local.test', 'teacher123', 'teacher']
+  [process.env.LOCAL_ADMIN_EMAIL || 'admin@local.test', process.env.LOCAL_ADMIN_PASSWORD || 'admin123', 'admin'],
+  [process.env.LOCAL_TEACHER_EMAIL || 'teacher@local.test', process.env.LOCAL_TEACHER_PASSWORD || 'teacher123', 'teacher']
 ]) {
   const login = await request('auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
   const payload = await login.json();

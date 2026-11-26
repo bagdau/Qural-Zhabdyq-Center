@@ -7,10 +7,11 @@ const now = Math.floor(Date.now() / 1000);
 const body = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ aud: 'authenticated', role: 'service_role', iss: 'supabase', iat: now, exp: now + 300 })}`;
 const token = body + '.' + createHmac('sha256', secret).update(body).digest('base64url');
 const users = [
-  { email: 'admin@local.test', password: 'admin123', role: 'admin', name: 'Сынақ әкімшісі' },
-  { email: 'teacher@local.test', password: 'teacher123', role: 'teacher', name: 'Сынақ мұғалімі' }
+  { email: process.env.LOCAL_ADMIN_EMAIL, password: process.env.LOCAL_ADMIN_PASSWORD, role: 'admin', name: 'Сынақ әкімшісі' },
+  { email: process.env.LOCAL_TEACHER_EMAIL, password: process.env.LOCAL_TEACHER_PASSWORD, role: 'teacher', name: 'Сынақ мұғалімі' }
 ];
 for (const user of users) {
+  if (!user.email || !user.password) throw new Error(`Missing local ${user.role} test credentials.`);
   const response = await fetch('http://auth:9999/admin/users', {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, apikey: 'local-development-only', 'Content-Type': 'application/json' },
