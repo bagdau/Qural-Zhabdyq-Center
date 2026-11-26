@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, downloadCsv, type Asset, type Check, type User } from './api';
 import { Scanner } from './Scanner';
-import { langs, useI18n } from './i18n';
+import { langs, useI18n, type Lang } from './i18n';
 
 type View = 'assets' | 'scanner' | 'journal' | 'passport' | 'admin';
 const assetFields: (keyof Asset)[] = ['id','name','room','building','inventoryNo','status','notes','cpu','systemSerial','monitor','monitorSerial','keyboard','keyboardSerial','mouse','mouseSerial'];
@@ -37,7 +37,7 @@ function Kpi({ label, value, hint, tone, icon, percent }: { label: string; value
 }
 function LangSwitch() {
   const { lang, setLang, t } = useI18n();
-  return <div className="lang" role="group" aria-label={t('language')}>{langs.map(item => <button key={item.code} aria-pressed={lang === item.code} onClick={() => setLang(item.code)}>{item.label}</button>)}</div>;
+  return <select className="lang-select" value={lang} onChange={event => setLang(event.target.value as Lang)} aria-label={t('language')} title={t('language')}>{langs.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select>;
 }
 function Guide({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();

@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 export type Lang = 'kk' | 'ru' | 'en';
-export const langs: { code: Lang; label: string; locale: string }[] = [
-  { code: 'kk', label: 'ҚАЗ', locale: 'kk-KZ' },
-  { code: 'ru', label: 'РУС', locale: 'ru-RU' },
-  { code: 'en', label: 'ENG', locale: 'en-GB' }
+export const langs: { code: Lang; name: string; locale: string }[] = [
+  { code: 'kk', name: 'Қазақша', locale: 'kk-KZ' },
+  { code: 'ru', name: 'Русский', locale: 'ru-RU' },
+  { code: 'en', name: 'English', locale: 'en-GB' }
 ];
 const storageKey = 'qz-lang';
 
