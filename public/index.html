@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="kk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f7fb">
+  <meta name="description" content="Университет компьютерлерін QR-код арқылы түгендеу">
+  <title>CampusAsset — Жабдықтарды түгендеу</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/vendor/html5-qrcode.min.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="login-screen" id="loginScreen">
+    <form class="panel inset form login-card" id="loginForm" method="post" action="/api/auth/login">
+      <div class="brand"><span class="brandicon" data-icon="box"></span>CampusAsset</div>
+      <h1>Жүйеге кіру</h1>
+      <p class="muted">Паспорттар мен тексеру журналын ашу үшін университет тіркелгіңізбен кіріңіз.</p>
+      <p id="loginError" class="notice error" role="alert" hidden></p>
+      <label>Электрондық пошта<input type="email" name="email" autocomplete="username" maxlength="254" required></label>
+      <label>Құпиясөз<input type="password" name="password" autocomplete="current-password" maxlength="1024" required></label>
+      <button class="btn primary" type="submit" disabled>Кіру</button>
+    </form>
+    <noscript>Жүйеге кіру үшін браузеріңізде JavaScript қосулы болуы керек.</noscript>
+  </main>
+  <aside class="sidebar" id="sidebar" hidden>
+    <a class="brand" href="/"><span class="brandicon" data-icon="box"></span><span>CampusAsset<small>Жабдықтарды түгендеу</small></span></a>
+    <nav aria-label="Негізгі мәзір">
+      <a href="/" data-tab="dashboard" aria-current="page"><span data-icon="grid"></span><span>Басты бет</span></a>
+      <a href="/?tab=registry" data-tab="registry"><span data-icon="monitor"></span><span>Компьютерлер</span></a>
+      <a href="/?tab=scanner" data-tab="scanner"><span data-icon="scan"></span><span>QR сканер</span></a>
+      <a href="/?tab=journal" data-tab="journal"><span data-icon="journal"></span><span>Тексеру журналы</span></a>
+      <a href="/?tab=settings" data-tab="settings"><span data-icon="settings"></span><span>Баптаулар</span></a>
+    </nav>
+  </aside>
+  <div class="workspace" id="workspace" hidden>
+    <header class="topbar">
+      <a class="mobile-brand brand" href="/"><span class="brandicon" data-icon="box"></span>CampusAsset</a>
+      <span id="breadcrumb">Басты бет</span>
+      <button id="themeToggle" class="btn icon-btn" type="button" aria-label="Түс режимін ауыстыру"><span data-icon="moon"></span></button>
+    </header>
+    <main class="content" id="main">
+      <div id="alert" class="alert" role="status" aria-live="polite" hidden></div>
+      <section id="dashboard" class="tab-view">
+        <div class="hero">
+          <div class="hero-content"><h1>Жабдықтарды түгендеу</h1><p>Компьютерлерді, кабинеттерді және тексерулерді басқарыңыз.</p>
+          <a href="/?tab=registry" class="btn hero-btn" data-go="registry">Компьютерлерді ашу <span data-icon="arrow"></span></a></div>
+          <div class="hero-art" aria-hidden="true"><span data-icon="scan"></span><span data-icon="monitor"></span></div>
+        </div>
+        <div class="stats">
+          <article class="stat"><span class="tile" data-icon="monitor"></span><strong id="totalCount">—</strong><span>Тіркелген компьютерлер</span></article>
+          <article class="stat"><span class="tile cyan" data-icon="building"></span><strong id="roomCount">—</strong><span>Кабинеттер</span></article>
+          <article class="stat"><span class="tile green" data-icon="check"></span><strong id="checksCount">—</strong><span>Тексерілген компьютерлер</span></article>
+          <article class="stat"><span class="tile amber" data-icon="warning"></span><strong id="repairCount">—</strong><span>Ақауы бар компьютерлер</span></article>
+        </div>
+        <div id="dashboardSamples" class="sample-summary" hidden><span id="dashboardSampleText"></span> <a href="/?tab=settings" data-go="settings">Баптаулар</a></div>
+        <section class="panel">
+          <div class="panel-header"><h2>Соңғы тексерулер</h2><a class="btn secondary" href="/?tab=journal" data-go="journal">Журналды ашу <span data-icon="arrow"></span></a></div>
+          <div id="recentChecks"><p class="empty">Жүктелуде…</p></div>
+        </section>
+      </section>
+      <section id="registry" class="tab-view" hidden>
+        <div class="headline"><h1>Компьютерлер</h1><button class="btn primary" id="addBtn" data-admin hidden><span data-icon="plus"></span> Компьютер қосу</button></div>
+        <section class="panel" aria-label="Компьютерлер тізімі">
+          <div class="filterbar">
+            <label class="search"><span data-icon="search"></span><input type="search" id="search" placeholder="ID, атауы немесе сериялық нөмірі" aria-label="Компьютерлерді іздеу"></label>
+            <select id="roomFilter" aria-label="Кабинет бойынша сүзу"><option value="">Барлық кабинеттер</option></select>
+            <select id="statusFilter" aria-label="Жағдайы бойынша сүзу"><option value="">Барлық жағдайлар</option><option>Жұмыс істейді</option><option>Жөндеу қажет</option><option>Қолданыста емес</option></select>
+            <button id="exportBtn" data-admin hidden class="btn secondary"><span data-icon="download"></span> CSV жүктеу</button>
+          </div>
+          <div id="assetList"><p class="empty">Жүктелуде…</p></div>
+          <div class="table-footer" id="resultCount" aria-live="polite"></div>
+        </section>
+      </section>
+      <section id="scanner" class="tab-view" hidden>
+        <div class="headline"><h1>QR сканер</h1></div>
+        <div class="panel scan-panel">
+          <div class="scan-frame" id="reader"></div>
+          <template id="scanPlaceholder"><div class="scan-placeholder"><span data-icon="scan"></span><p>QR-кодты камераға бағыттаңыз</p></div></template>
+          <p id="cameraNote" class="notice" hidden>Браузерде камераны пайдалану үшін HTTPS және камераға рұқсат қажет. Компьютер ID-ін төменде енгізуге болады.</p>
+          <div class="actionline"><button id="startScan" class="btn primary"><span data-icon="camera"></span> Камераны қосу</button><button id="stopScan" class="btn secondary" disabled>Тоқтату</button></div>
+          <form id="manualForm" class="manual-form"><label for="manualId">Компьютер ID-і немесе паспорт сілтемесі</label><div class="actionline"><input id="manualId" placeholder="PC-405-012" required><button class="btn secondary" type="submit">Паспортты ашу</button></div></form>
+        </div>
+      </section>
+      <section id="journal" class="tab-view" hidden>
+        <div class="headline"><h1>Тексеру журналы</h1></div>
+        <div class="panel" id="journalList"><p class="empty">Жүктелуде…</p></div>
+      </section>
+      <section id="settings" class="tab-view" hidden>
+        <div class="headline"><h1>Баптаулар</h1></div>
+        <div class="settings-grid">
+          <div class="panel inset"><h2>Түс режимі</h2><label for="themeSelect">Интерфейс көрінісі</label><select id="themeSelect"><option value="system">Жүйелік</option><option value="light">Ашық</option><option value="dark">Қараңғы</option></select></div>
+          <div class="panel inset"><h2>QR сілтемесінің мекенжайы</h2><p id="qrBaseHint" class="muted"></p></div>
+          <div class="panel inset"><h2>Тіркелгі</h2><p id="accountName"></p><p id="accountRole" class="muted"></p><button class="btn secondary" id="logoutBtn">Жүйеден шығу</button></div>
+          <div class="panel inset"><h2>Деректер және қолжетімділік</h2><p id="sampleSummary" class="muted"></p><p class="notice">Паспорттар мен сериялық нөмірлер рұқсаты бар тіркелгілерге ғана көрінеді.</p></div>
+        </div>
+      </section>
+      <section id="details" class="tab-view" hidden>
+        <a href="/?tab=registry" class="btn subtle" data-go="registry"><span data-icon="back"></span> Компьютерлерге қайту</a>
+        <div class="headline detail-head"><div><p class="eyebrow">Цифрлық паспорт</p><h1 id="detailTitle"></h1><p id="detailSub" class="muted"></p><div id="detailStatus"></div></div><div class="actionline"><button class="btn secondary" id="editBtn" data-admin hidden><span data-icon="edit"></span> Өңдеу</button><button class="btn primary" id="qrBtn"><span data-icon="scan"></span> QR жапсырмасы</button></div></div>
+        <div class="detail-grid">
+          <div id="assetDetails"></div>
+          <div class="detail-side">
+            <section class="panel inset"><h2>Тексеруді тіркеу</h2><form id="checkForm" class="form">
+              <label>Тексерушінің аты-жөні<input name="inspector" readonly></label>
+              <label>Нәтиже<select name="result"><option>Сәйкес</option><option>Ақау анықталды</option><option>Құрылғы жетіспейді</option></select></label>
+              <label>Ескерту<textarea name="note" rows="3" maxlength="500"></textarea></label>
+              <button class="btn primary" type="submit"><span data-icon="check"></span> Журналға сақтау</button>
+            </form></section>
+            <section class="panel inset"><h2>Тексеру тарихы</h2><div id="detailChecks"></div></section>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <dialog id="editDialog" class="modal" aria-labelledby="modalTitle"><form id="assetForm" class="form">
+    <div class="modal-head"><h2 id="modalTitle">Компьютер қосу</h2><button type="button" id="closeEdit" class="btn icon-btn" aria-label="Жабу"><span data-icon="close"></span></button></div>
+    <p id="editError" class="notice error" role="alert" hidden></p>
+    <div class="form-grid"><label>Компьютер ID *<input name="id" required placeholder="PC-405-012" pattern="[A-Za-z0-9][A-Za-z0-9\-]{2,39}" maxlength="40"></label><label>Атауы *<input name="name" required placeholder="Компьютер №12"></label><label>Кабинет нөмірі *<input name="room" required placeholder="405"></label><label>Корпус<input name="building" placeholder="Бас корпус"></label><label>Түгендеу нөмірі<input name="inventoryNo" placeholder="INV-405-012"></label><label>Жағдайы<select name="status"><option>Жұмыс істейді</option><option>Жөндеу қажет</option><option>Қолданыста емес</option></select></label><label>Процессор<input name="cpu" placeholder="Intel Core i5"></label><label>Жүйелік блоктың сериялық нөмірі<input name="systemSerial" placeholder="SN-001"></label><label>Монитор<input name="monitor" placeholder="Samsung 24"></label><label>Монитордың сериялық нөмірі<input name="monitorSerial" placeholder="SN-002"></label><label>Пернетақта<input name="keyboard" placeholder="Logitech"></label><label>Пернетақтаның сериялық нөмірі<input name="keyboardSerial" placeholder="SN-003"></label><label>Тінтуір<input name="mouse" placeholder="Logitech"></label><label>Тінтуірдің сериялық нөмірі<input name="mouseSerial" placeholder="SN-004"></label></div><label>Ескертулер<textarea name="notes" rows="2" maxlength="500"></textarea></label>
+    <div class="modal-actions"><button type="button" class="btn danger" id="deleteBtn" hidden>Өшіру</button><span class="spacer"></span><button type="button" class="btn secondary" id="cancelEdit">Болдырмау</button><button type="submit" class="btn primary">Сақтау</button></div>
+  </form></dialog>
+  <dialog id="qrDialog" class="modal qr-modal" aria-labelledby="qrTitle">
+    <div class="modal-head"><h2 id="qrTitle">QR жапсырмасы</h2><button type="button" id="closeQr" class="btn icon-btn" aria-label="Жабу"><span data-icon="close"></span></button></div>
+    <div id="printLabel" class="print-label"><strong>CampusAsset</strong><img alt="Цифрлық паспорттың QR-коды" id="qrImage" width="240" height="240"><strong id="qrLabelId"></strong><span id="qrLabelRoom"></span></div>
+    <label class="qr-link">Паспорт сілтемесі<input id="qrLink" readonly></label>
+    <p id="qrFeedback" aria-live="polite" class="muted" hidden></p>
+    <div class="actionline"><button class="btn primary" id="printBtn"><span data-icon="print"></span> Басып шығару</button><a class="btn secondary" id="downloadQr" download><span data-icon="download"></span> PNG</a><button class="btn secondary" id="copyQr"><span data-icon="copy"></span> Сілтемені көшіру</button></div>
+  </dialog>
+</body>
+</html>

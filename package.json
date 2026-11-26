@@ -1,0 +1,21 @@
+{
+  "name": "campusasset-qr-inventory",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Университет компьютерлерін QR арқылы түгендеу — Mac Apple Silicon",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "test": "node --test tests/*.test.js",
+    "build": "node scripts/build.js",
+    "import:legacy": "node --env-file-if-exists=.env scripts/import-legacy.js",
+    "dev:watch": "node --env-file-if-exists=.env --watch server.js"
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "dependencies": {
+    "html5-qrcode": "2.3.8",
+    "pg": "^8.23.1",
+    "qrcode": "1.5.4"
+  }
+}

@@ -1,0 +1,11 @@
+'use strict';
+const test = require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const {makeStore,validateAsset,validateCheck}=require('../lib/store');
+const sample={id:'PC-401-007',name:'Компьютер №7',room:'401',building:'1 корпус',status:'Жұмыс істейді'};
+test('Mac demo: алғашқы 3 компьютер жасалады',()=>{const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'campus-'));try{const s=makeStore(path.join(tmp,'db.json'));assert.equal(s.list().length,3);assert.equal(s.one('PC-405-012').room,'405');}finally{fs.rmSync(tmp,{recursive:true,force:true});}});
+test('CRUD, тексеру журналы және файлға сақтау',()=>{const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'campus-'));try{const file=path.join(tmp,'db.json'),s=makeStore(file);assert.equal(s.create(sample).id,sample.id);assert.equal(s.list().length,4);assert.throws(()=>s.create(sample),/тіркелген/);const edited={...sample,room:'402'};assert.equal(s.update(sample.id,edited).room,'402');assert.equal(s.addCheck(sample.id,{inspector:'Аружан',result:'Сәйкес',note:'ОК'}).assetId,sample.id);assert.equal(makeStore(file).checks().length,1);assert.equal(s.remove(sample.id),true);assert.equal(s.one(sample.id),null);}finally{fs.rmSync(tmp,{recursive:true,force:true});}});
+test('ID және тексеру нәтижесін тексеру',()=>{assert.throws(()=>validateAsset({...sample,id:'../../bad'}),/ID/);assert.throws(()=>validateCheck({inspector:'Айгүл',result:'Қате'}),/нәтижесі/);});
