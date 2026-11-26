@@ -27,7 +27,8 @@ async function call(endpoint: string, options: { access?: string; body?: unknown
   if (options.access) headers.Authorization = 'Bearer ' + options.access;
   if (options.body) headers['Content-Type'] = 'application/json';
   let response: Response;
-  try { response = await fetch(new URL('/auth/v1/' + endpoint, url), { method: options.method || (options.body ? 'POST' : 'GET'), headers, body: options.body ? JSON.stringify(options.body) : undefined, redirect: 'error', signal: AbortSignal.timeout(8000) }); }
+  const basePath = process.env.SUPABASE_AUTH_BASE_PATH || '/auth/v1/';
+  try { response = await fetch(new URL(basePath.replace(/\/?$/, '/') + endpoint, url), { method: options.method || (options.body ? 'POST' : 'GET'), headers, body: options.body ? JSON.stringify(options.body) : undefined, redirect: 'error', signal: AbortSignal.timeout(8000) }); }
   catch { throw new HttpError(503, 'Кіру қызметі уақытша қолжетімсіз.'); }
   if (response.status === 429) throw new HttpError(429, 'Сұрау тым көп. Біраз уақыттан кейін қайталап көріңіз.');
   if (response.status >= 500) throw new HttpError(503, 'Кіру қызметі уақытша қолжетімсіз.');

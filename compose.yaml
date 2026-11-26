@@ -29,16 +29,60 @@ services:
       - ./docker/migrate.sh:/migrate.sh:ro
     entrypoint: ["sh", "/migrate.sh"]
     restart: "no"
+  auth:
+    image: supabase/gotrue:v2.198.0
+    user: "1000:1000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: "9999"
+      API_EXTERNAL_URL: http://localhost:9999
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://postgres:${LOCAL_POSTGRES_PASSWORD:?Set LOCAL_POSTGRES_PASSWORD}@db:5432/campusasset_local
+      GOTRUE_DB_AUTOMIGRATE: "true"
+      GOTRUE_DB_NAMESPACE: auth
+      DB_NAMESPACE: auth
+      GOTRUE_SITE_URL: http://localhost:8080
+      GOTRUE_DISABLE_SIGNUP: "true"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_EXP: "3600"
+      GOTRUE_JWT_SECRET: ${LOCAL_AUTH_JWT_SECRET:?Set LOCAL_AUTH_JWT_SECRET}
+      GOTRUE_JWT_ISSUER: http://localhost:9999
+      GOTRUE_LOG_LEVEL: warn
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9999/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  auth-seed:
+    image: node:24-alpine
+    user: node
+    depends_on:
+      auth: { condition: service_healthy }
+    environment:
+      LOCAL_AUTH_JWT_SECRET: ${LOCAL_AUTH_JWT_SECRET:?Set LOCAL_AUTH_JWT_SECRET}
+    volumes:
+      - ./docker/bootstrap-auth.mjs:/bootstrap-auth.mjs:ro
+    entrypoint: ["node", "/bootstrap-auth.mjs"]
+    restart: "no"
   api:
     build: { context: ., dockerfile: Dockerfile.api }
     depends_on:
-      migrate: { condition: service_completed_successfully }
+      auth-seed: { condition: service_completed_successfully }
     environment:
       NODE_ENV: development
       DATABASE_URL: postgresql://campusasset_app:${LOCAL_APP_PASSWORD:?Set LOCAL_APP_PASSWORD}@db:5432/campusasset_local
       DATABASE_LOCAL_NO_TLS: "1"
-      SUPABASE_URL: ${SUPABASE_URL:?Set SUPABASE_URL}
-      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:?Set SUPABASE_PUBLISHABLE_KEY}
+      SUPABASE_URL: http://auth:9999
+      SUPABASE_AUTH_BASE_PATH: /
+      SUPABASE_PUBLISHABLE_KEY: local-development-only
+      ALLOW_LOCAL_AUTH_HTTP: "1"
       PUBLIC_APP_ORIGIN: ${PUBLIC_APP_ORIGIN:?Set PUBLIC_APP_ORIGIN}
       LOCAL_WEB_ORIGIN: ${LOCAL_WEB_ORIGIN:-http://localhost:8080}
       SECURE_COOKIES: ${SECURE_COOKIES:-0}

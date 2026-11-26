@@ -7,6 +7,8 @@ psql -v ON_ERROR_STOP=1 -h "$HOST" -U postgres -d "$DB" -v app_password="${LOCAL
 select 'create role anon nologin' where not exists (select 1 from pg_roles where rolname='anon') \gexec
 select 'create role authenticated nologin' where not exists (select 1 from pg_roles where rolname='authenticated') \gexec
 select 'create role service_role nologin' where not exists (select 1 from pg_roles where rolname='service_role') \gexec
+create schema if not exists auth;
+alter role postgres in database campusasset_local set search_path = auth, public;
 SQL
 if [ "$(psql -At -h "$HOST" -U postgres -d "$DB" -c "select count(*) from pg_namespace where nspname='campusasset'")" = "0" ]; then
   psql -v ON_ERROR_STOP=1 -h "$HOST" -U postgres -d "$DB" -f /migrations/202611250001_campusasset.sql

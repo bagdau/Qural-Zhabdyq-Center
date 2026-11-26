@@ -4,25 +4,32 @@
 
 ## Дайындау және іске қосу
 
-Node.js 24, Docker Engine/Compose және **бөлек сынақ Supabase Auth жобасы** қажет. Сынақ жобасында `app_metadata.campusasset_role` мәні `teacher` немесе `admin` болатын сынақ пайдаланушыларын жасаңыз. Жұмыс істеп тұрған Supabase Auth жобасының кілтін немесе деректерін жергілікті стендке қоспаңыз.
+Node.js 24 және Docker Engine/Compose қажет. Compose ішінде жеке PostgreSQL мен Supabase GoTrue Auth жүреді. Ешбір сыртқы Supabase жобасына қосылмайды. Бірінші іске қосуда `auth-seed` тек жергілікті Auth-та мына екі **сынақ** тіркелгісін жасайды:
 
-1. `docker/compose.env.example` файлын `.env.compose` деп көшіріп, тек сынақ мәндерін толтырыңыз. Құпиясөздерде URI-де кодтауды талап ететін таңбаларды қолдансаңыз, `DATABASE_URL` құрастыруын да URI кодтауға бейімдеңіз.
-2. `docker compose --env-file .env.compose up --build -d` пәрменін орындаңыз. `migrate` қызметі бар миграцияларды қолданады, `db` және `api` дайындық тексерулерінен өтеді. `http://localhost:8080/api/health` жауабын тексеріңіз.
-3. Синтетикалық компьютер қажет болса, `docker compose --env-file .env.compose --profile seed run --rm seed` пәрменін орындаңыз. Сынақ жазбасы `TEST-PC-001`.
-4. `docker compose --env-file .env.compose restart db api web` пәрменінен кейін `TEST-PC-001` жазбасының сақталғанын тексеріңіз. PostgreSQL дерегі `campusasset_pgdata` томында сақталады.
+| Рөл | Email | Құпиясөз |
+| --- | --- | --- |
+| Әкімші | `admin@local.test` | `admin123` |
+| Мұғалім | `teacher@local.test` | `teacher123` |
+
+Бұл тіркелгілер мен құпиясөздер тек `localhost` стенді үшін; сыртқа жарияланатын пилотта оларды қолданбаңыз. Рөлдер GoTrue `app_metadata` өрісіне жазылады, `user_metadata` қолданылмайды. GoTrue контейнерінің порты сыртқа шықпайды. API оның ішкі `http://auth:9999` URL-ін пайдаланады; `SUPABASE_PUBLISHABLE_KEY` жергілікті тікелей GoTrue қосылымында тек талап етілетін `apikey` тақырыбының сынақ мәні, сыртқы Supabase кілті емес.
+
+1. Репозиторийдегі жергілікті `.env` дайын: `LOCAL_POSTGRES_PASSWORD`, `LOCAL_APP_PASSWORD`, `LOCAL_AUTH_JWT_SECRET` және `PUBLIC_APP_ORIGIN` толтырылған. Басқа компьютерге көшірсеңіз, `docker/compose.env.example` үлгісінен жаңа `.env` жасаңыз; JWT кілті кемінде 32 таңба болуы керек.
+2. `docker compose up --build -d` пәрменін орындаңыз. `migrate` схемаларды дайындайды, `auth` GoTrue миграцияларын жүргізеді, `auth-seed` сынақ тіркелгілерін жасайды. `db`, `auth`, `api` дайындық тексерулерінен өтеді. `http://localhost:8080/api/health` жауабын тексеріп, жоғарыдағы тіркелгілермен кіріңіз. Рөлдер мен 401/403 жауаптарын `node docker/smoke-auth.mjs` пәрменімен тексеруге болады.
+3. Синтетикалық компьютер қажет болса, `docker compose --profile seed run --rm seed` пәрменін орындаңыз. Сынақ жазбасы `TEST-PC-001`.
+4. `docker compose restart db api web` пәрменінен кейін `TEST-PC-001` жазбасының сақталғанын тексеріңіз. PostgreSQL дерегі `campusasset_pgdata` томында сақталады.
 
 Камераны телефоннан тексеру үшін стендке бір HTTPS доменінен қауіпсіз жол ашыңыз. Сол домендегі `/api/*` API-ға, басқа жолдар web-ке бағытталуы тиіс. HTTPS қойған кезде Compose-тағы `LOCAL_WEB_ORIGIN` және `SECURE_COOKIES` мәндерін сәйкесінше нақты HTTPS origin және `1` етіп өзгертіңіз. Ескі QR доменін мақұлдаусыз қайта бағыттамаңыз.
 
 ## Құрылымы
 
-`web` — React/Vite статикалық жинағы және `/api/*` проксиі. `api` — Node.js 24 + TypeScript. `db` — оқшауланған PostgreSQL; сыртқы порт жарияланбайды. `migrate` — бөлек бір реттік қызмет. Қолданба PostgreSQL-ге `campusasset_app` рөлімен қосылады. `campusasset` схемасы Data API-ға ашылмайды. Auth Supabase-тің бөлек сынақ жобасында қалады. Кілттер образдарға жазылмайды.
+`web` — React/Vite статикалық жинағы және `/api/*` проксиі. `api` — Node.js 24 + TypeScript. `db` — оқшауланған PostgreSQL; сыртқы порт жарияланбайды. `migrate` — бөлек бір реттік қызмет, `auth` — жергілікті Supabase GoTrue, `auth-seed` — жергілікті сынақ тіркелгілері. Қолданба PostgreSQL-ге `campusasset_app` рөлімен қосылады. `campusasset` схемасы Data API-ға ашылмайды. GoTrue-дің `auth` схемасы осы жергілікті DB томында сақталады. Кілттер образдарға жазылмайды.
 
 ## Резервтік көшірме және қалпына келтіру
 
 Жергілікті деректерді көшіру:
 
 ```sh
-docker compose --env-file .env.compose exec -T db pg_dump -U postgres -d campusasset_local --format=custom --schema=campusasset > campusasset-local.dump
+docker compose exec -T db pg_dump -U postgres -d campusasset_local --format=custom --schema=campusasset --schema=auth > campusasset-local.dump
 ```
 
 Қалпына келтіруді **жаңа бос сынақ дерекқорында** орындаңыз. Алдымен контейнерлерді тоқтатып, жаңа томы бар бөлек Compose project ашыңыз; одан кейін `pg_restore -U postgres -d campusasset_local --clean --if-exists` пәрменімен `.dump` файлын енгізіңіз. Қалпына келген деректердің саны мен тексеру журналын салыстырыңыз. Жұмыс істеп тұрған ортаға ескі көшірмені үстінен қалпына келтірмеңіз: жаңа тексерулер жоғалады.
