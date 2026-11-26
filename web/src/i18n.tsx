@@ -21,7 +21,7 @@ const m: Record<string, [string, string, string]> = {
   'language': ['Тіл', 'Язык', 'Language'],
   'print.assets': ['Жабдықтарды басып шығару', 'Печать оборудования', 'Print equipment'],
   'print.journal': ['Журналды басып шығару', 'Печать журнала', 'Print log'],
-  'print.qr': ['QR-кодты басып шығару', 'Печать QR-кода', 'Print QR code'],
+  'print.qr': ['QR басып шығару', 'Печать QR', 'Print QR'],
   'print.assetsTitle': ['Жабдықтар тізімі', 'Список оборудования', 'Equipment list'],
   'print.journalTitle': ['Тексеру журналы', 'Журнал проверок', 'Check log'],
   'print.checkedAt': ['Тексеру күні', 'Дата проверки', 'Check date'],
