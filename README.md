@@ -1,4 +1,5 @@
 # CampusAsset
+Веб-қосымша: https://campusasset.vercel.app/
 
 Университеттің компьютерлері мен құрамдас жабдықтарын QR-код арқылы түгендеу. Интерфейс HTML, CSS және JavaScript негізінде жұмыс істейді. API жергілікті Node.js серверінде немесе Vercel Function арқылы іске қосылады. Деректер Supabase PostgreSQL-де, тіркелгілер Supabase Auth-та сақталады.
 
