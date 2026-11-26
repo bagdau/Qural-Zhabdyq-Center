@@ -6,6 +6,7 @@
 ## Жобаға үлес қосқандар
 
 - [@bagdau](https://github.com/bagdau) — жоба иесі және әзірлеуші.
+- [@muhammedzhann](https://github.com/muhammedzhann) — бірлескен автор және әзірлеуші.
 - Codex (OpenAI) — код жазуға және тексеруге көмектескен AI көмекші.
 
 Жергілікті `.env` дайын. `docker compose up --build -d` пәрменінен кейін `http://localhost:8080` ашыңыз. Бастапқы сынақ тіркелгілері: `admin@local.test` / `admin123` және `teacher@local.test` / `teacher123`. Қызметкер мен маман тіркелгілерін әкімші «Пайдаланушылар» экранында жасайды.
