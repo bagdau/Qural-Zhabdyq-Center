@@ -174,6 +174,12 @@ const m: Record<string, [string, string, string]> = {
   'cal.next': ['Келесі ай', 'Следующий месяц', 'Next month'],
   'journal.noMatch': ['Таңдалған кезеңде тексеру жоқ.', 'За выбранный период проверок нет.', 'No checks in the selected period.'],
   'journal.period': ['Кезең бойынша сүзу', 'Фильтр по периоду', 'Filter by period'],
+  'theme.toDark': ['Қараңғы режимге ауысу', 'Включить тёмную тему', 'Switch to dark mode'],
+  'theme.toLight': ['Ашық режимге ауысу', 'Включить светлую тему', 'Switch to light mode'],
+  'cal.prevYear': ['Алдыңғы жыл', 'Предыдущий год', 'Previous year'],
+  'cal.nextYear': ['Келесі жыл', 'Следующий год', 'Next year'],
+  'cal.chooseMonth': ['Айды және жылды таңдау', 'Выбрать месяц и год', 'Choose month and year'],
+  'cal.backToDays': ['Күндерге оралу', 'Вернуться к дням', 'Back to days'],
   'guide.btn': ['Гид', 'Гид', 'Guide'],
   'guide.hint': ['Не істеу керек?', 'Не знаете, что делать?', 'Need help?'],
   'guide.title': ['Қысқаша нұсқаулық', 'Короткая инструкция', 'Quick guide'],
@@ -193,8 +199,27 @@ const m: Record<string, [string, string, string]> = {
   'guide.s5.d': ['«Тексеру журналы» бетінде барлық тексерулер: кім, қашан және қандай нәтиже жазғаны көрінеді. Тіл мен шығу түймелері сол жақ панельде.', 'В «Журнале проверок» видны все проверки: кто, когда и с каким результатом. Кнопки языка и выхода — в левой панели.', 'The “Check log” lists every check: who, when and the result. Language and sign-out buttons are in the left panel.']
 };
 
+const kkMonths = ['Қаңтар','Ақпан','Наурыз','Сәуір','Мамыр','Маусым','Шілде','Тамыз','Қыркүйек','Қазан','Қараша','Желтоқсан'];
+const kkMonthsShort = ['қаң','ақп','нау','сәу','мам','мау','шіл','там','қыр','қаз','қар','жел'];
+const kkDays = ['Дүйсенбі','Сейсенбі','Сәрсенбі','Бейсенбі','Жұма','Сенбі','Жексенбі'];
+const kkDaysShort = ['Дс','Сс','Ср','Бс','Жм','Сб','Жс'];
+const monDay = (d: Date) => (d.getDay() + 6) % 7;
+export type CalFmt = { monthYear: (d: Date) => string; month: (d: Date) => string; monthShort: (d: Date) => string; weekday: (index: number, style: 'short' | 'long') => string; full: (d: Date) => string; short: (d: Date) => string };
+function makeCalFmt(lang: Lang, locale: string): CalFmt {
+  if (lang === 'kk') return {
+    monthYear: d => kkMonths[d.getMonth()] + ' ' + d.getFullYear(), month: d => kkMonths[d.getMonth()], monthShort: d => kkMonthsShort[d.getMonth()],
+    weekday: (index, style) => (style === 'short' ? kkDaysShort : kkDays)[index],
+    full: d => kkDays[monDay(d)] + ', ' + d.getDate() + ' ' + kkMonths[d.getMonth()].toLowerCase() + ' ' + d.getFullYear(),
+    short: d => d.getDate() + ' ' + kkMonthsShort[d.getMonth()] + ' ' + d.getFullYear()
+  };
+  const monthYear = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }), month = new Intl.DateTimeFormat(locale, { month: 'long' }), monthShort = new Intl.DateTimeFormat(locale, { month: 'short' });
+  const full = new Intl.DateTimeFormat(locale, { dateStyle: 'full' }), short = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' });
+  return { monthYear: d => monthYear.format(d), month: d => month.format(d), monthShort: d => monthShort.format(d), full: d => full.format(d), short: d => short.format(d),
+    weekday: (index, style) => new Intl.DateTimeFormat(locale, { weekday: style }).format(new Date(2024, 0, 1 + index)) };
+}
+
 type Vars = Record<string, string | number>;
-type Ctx = { lang: Lang; locale: string; setLang: (lang: Lang) => void; t: (key: string, vars?: Vars) => string; value: (raw: string) => string; date: (iso?: string) => string };
+type Ctx = { lang: Lang; locale: string; cal: CalFmt; setLang: (lang: Lang) => void; t: (key: string, vars?: Vars) => string; value: (raw: string) => string; date: (iso?: string) => string };
 const I18nContext = createContext<Ctx | null>(null);
 const initialLang = (): Lang => {
   const saved = localStorage.getItem(storageKey);
@@ -216,7 +241,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       const text = entry ? entry[index] : key;
       return vars ? text.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? '')) : text;
     };
-    return { lang, locale, setLang, t, value: raw => (m['v.' + raw] ? m['v.' + raw][index] : raw), date: iso => iso ? formatter.format(new Date(iso)) : '—' };
+    return { lang, locale, cal: makeCalFmt(lang, locale), setLang, t, value: raw => (m['v.' + raw] ? m['v.' + raw][index] : raw), date: iso => iso ? formatter.format(new Date(iso)) : '—' };
   }, [lang, setLang]);
   return <I18nContext.Provider value={ctx}>{children}</I18nContext.Provider>;
 }

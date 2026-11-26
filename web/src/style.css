@@ -13,8 +13,15 @@
   --focus:0 0 0 3px var(--surface),0 0 0 5px var(--accent);
   --mono:ui-monospace,"SF Mono",SFMono-Regular,"JetBrains Mono",Menlo,Consolas,monospace;
   --r-s:10px;--r-m:14px;--r-l:20px;--r-xl:28px;
-  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Inter","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;color:var(--text);background:var(--bg);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Inter","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;color:var(--text);background:var(--bg);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;
+  --bg:#000;--surface:#1c1c1e;--surface-2:#2c2c2e;--text:#f5f5f7;--text-2:#d1d1d6;--muted:#a1a1a6;
+  --line:rgba(84,84,88,.6);--line-strong:rgba(140,140,148,.6);
+  --accent:#0a84ff;--accent-hover:#409cff;--accent-press:#0071e3;--accent-text:#64a8ff;--accent-soft:rgba(10,132,255,.2);--on-accent:#fff;
+  --green:#5fe083;--green-bg:rgba(48,209,88,.2);--green-dot:#30d158;--orange:#ffb340;--orange-bg:rgba(255,159,10,.22);--orange-dot:#ff9f0a;--red:#ff8a80;--red-bg:rgba(255,69,58,.24);--red-dot:#ff453a;
+  --gray-chip:#d1d1d6;--gray-bg:rgba(142,142,147,.28);--gray-dot:#aeaeb2;--glass:rgba(28,28,30,.72);--scrim:rgba(0,0,0,.55);
+  --shadow-1:0 0 0 1px rgba(84,84,88,.4);--shadow-2:0 8px 30px rgba(0,0,0,.6);--shadow-pop:0 12px 40px rgba(0,0,0,.7),0 0 0 1px rgba(140,140,148,.5)}
+@media(prefers-color-scheme:dark){:root:not([data-theme]){color-scheme:dark;
   --bg:#000;--surface:#1c1c1e;--surface-2:#2c2c2e;--text:#f5f5f7;--text-2:#d1d1d6;--muted:#a1a1a6;
   --line:rgba(84,84,88,.6);--line-strong:rgba(140,140,148,.6);
   --accent:#0a84ff;--accent-hover:#409cff;--accent-press:#0071e3;--accent-text:#64a8ff;--accent-soft:rgba(10,132,255,.2);--on-accent:#fff;
@@ -153,3 +160,64 @@ table{width:100%;border-collapse:collapse;text-align:left}th{color:var(--muted);
 @media(prefers-reduced-transparency:reduce){.top,.sidebar,.bottom-nav{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}.drawer-backdrop,.modal-backdrop{-webkit-backdrop-filter:none;backdrop-filter:none}}
 @media(forced-colors:active){.chip,.opt.active,.cal-day.on,.fchip[aria-pressed=true]{border:2px solid CanvasText}.sel-btn,.date-btn,input,textarea{border:1px solid CanvasText}}
 .lang-select{min-width:120px}
+
+/* ===== Анимациялар мен ауысулар ===== */
+:root{--ease-out:cubic-bezier(.22,1,.36,1);--ease-in:cubic-bezier(.4,0,1,1)}
+/* тақырып ауыстырғыш */
+.theme-toggle{width:44px;padding:0;flex:none;background:var(--surface-2);color:var(--text)}.theme-toggle:hover:not(:disabled){background:var(--accent-soft);color:var(--accent-text)}
+.theme-icon .sun,.theme-icon .moon{transform-origin:12px 12px;transition:transform .55s var(--ease-out),opacity .35s}
+.theme-icon.is-light .sun{transform:rotate(90deg) scale(.2);opacity:0}.theme-icon.is-dark .moon{transform:rotate(-70deg) scale(.2);opacity:0}
+.theme-toggle:active .theme-icon{transform:rotate(18deg)}.theme-icon{transition:transform .3s var(--ease-out)}
+.lang-row{display:flex;gap:8px}.lang-row .select{flex:1;min-width:0}.login-lang{display:flex;gap:8px;align-items:center}
+html.theming *,html.theming *::before,html.theming *::after{transition:background-color .4s ease,color .4s ease,border-color .4s ease,box-shadow .4s ease,fill .4s ease,stroke .4s ease!important}
+/* View Transitions: беттер арасындағы ауысу */
+::view-transition-group(root){animation-duration:.4s;animation-timing-function:var(--ease-out)}
+::view-transition-old(root){animation:vtOut .22s var(--ease-in) both}::view-transition-new(root){animation:vtIn .42s var(--ease-out) both}
+html[data-vt=theme]::view-transition-old(root),html[data-vt=theme]::view-transition-new(root){animation:none;mix-blend-mode:normal}
+html[data-vt=theme]::view-transition-old(root){z-index:1}html[data-vt=theme]::view-transition-new(root){z-index:2}
+html:not([data-vt]) .sidebar{view-transition-name:chrome-sidebar}html:not([data-vt]) .top{view-transition-name:chrome-top}html:not([data-vt]) .bottom-nav{view-transition-name:chrome-bottom}
+@keyframes vtOut{to{opacity:0;transform:translateY(-6px) scale(.992)}}@keyframes vtIn{from{opacity:0;transform:translateY(16px) scale(.996)}}
+/* беттің және карточкалардың пайда болуы */
+.page{animation:appear .5s var(--ease-out) both}
+@keyframes rise{from{opacity:0;transform:translateY(16px) scale(.985)}to{opacity:1;transform:none}}
+.cards>*,.kpis>*{animation:rise .55s var(--ease-out) backwards}
+.cards>*:nth-child(1),.kpis>*:nth-child(1){animation-delay:45ms}
+.cards>*:nth-child(2),.kpis>*:nth-child(2){animation-delay:90ms}
+.cards>*:nth-child(3),.kpis>*:nth-child(3){animation-delay:135ms}
+.cards>*:nth-child(4),.kpis>*:nth-child(4){animation-delay:180ms}
+.cards>*:nth-child(5),.kpis>*:nth-child(5){animation-delay:225ms}
+.cards>*:nth-child(6),.kpis>*:nth-child(6){animation-delay:270ms}
+.cards>*:nth-child(7),.kpis>*:nth-child(7){animation-delay:315ms}
+.cards>*:nth-child(8),.kpis>*:nth-child(8){animation-delay:360ms}
+.cards>*:nth-child(9),.kpis>*:nth-child(9){animation-delay:405ms}
+.cards>*:nth-child(10),.kpis>*:nth-child(10){animation-delay:450ms}
+.cards>*:nth-child(11),.kpis>*:nth-child(11){animation-delay:495ms}
+.cards>*:nth-child(12),.kpis>*:nth-child(12){animation-delay:540ms}
+.bar i{transform-origin:left center;animation:grow .9s var(--ease-out) .25s both}@keyframes grow{from{transform:scaleX(0)}to{transform:none}}
+.timeline li,.parts li{animation:rise .5s var(--ease-out) backwards}.timeline li:nth-child(2),.parts li:nth-child(2){animation-delay:.06s}.timeline li:nth-child(3),.parts li:nth-child(3){animation-delay:.12s}.timeline li:nth-child(4),.parts li:nth-child(4){animation-delay:.18s}
+.side-link,.bottom-nav button,.fchip,.asset-card{transition:background .25s var(--ease-out),color .25s,box-shadow .3s var(--ease-out),transform .2s var(--ease-out)}
+.asset-card:hover:not(:disabled){transform:translateY(-2px)}.fab-icon{transition:transform .3s var(--ease-out),box-shadow .3s}.bottom-nav .fab:active .fab-icon{transform:scale(.92)}
+/* шторкалар мен терезелер: кіру және шығу */
+.presence{display:contents}.presence.closing{pointer-events:none}
+.drawer-backdrop,.modal-backdrop{animation:fadeIn .3s ease both}
+.drawer,.modal{animation:slideUp .45s var(--ease-out) both}
+.presence.closing .drawer-backdrop,.presence.closing .modal-backdrop{animation:fadeOut .24s ease both}
+.presence.closing .drawer,.presence.closing .modal{animation:slideDown .26s var(--ease-in) both}
+.pop{animation:pop .22s var(--ease-out) both}.presence.closing .pop{animation:popOut .14s var(--ease-in) both}
+@keyframes fadeIn{from{opacity:0}}@keyframes fadeOut{to{opacity:0}}@keyframes slideDown{to{transform:translateY(100%)}}
+@keyframes pop{from{opacity:0;transform:scale(.94) translateY(-4px)}to{opacity:1;transform:none}}@keyframes popOut{to{opacity:0;transform:scale(.96)}}
+@keyframes modalIn{from{opacity:0;transform:scale(.94) translateY(12px)}to{opacity:1;transform:none}}@keyframes modalOut{to{opacity:0;transform:scale(.96) translateY(8px)}}
+@media(min-width:561px){.modal{animation-name:modalIn;animation-duration:.4s}.presence.closing .modal{animation-name:modalOut;animation-duration:.2s}}
+.guide-icon{animation:iconPop .6s var(--ease-out) both}@keyframes iconPop{from{opacity:0;transform:scale(.6) rotate(-8deg)}to{opacity:1;transform:none}}
+.guide-body h3,.guide-body p{animation:rise .5s var(--ease-out) backwards}.guide-body p{animation-delay:.06s}
+/* календарь: ай мен жыл ауысуы */
+.cal-head{gap:4px}.cal-title{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:1;min-width:0;overflow:hidden;background:transparent;color:var(--text);font-size:1.0625rem;font-weight:700;padding:6px 10px;text-transform:capitalize;letter-spacing:-.01em;border-radius:12px}.cal-title:hover:not(:disabled){background:var(--accent-soft)}
+.cal-title svg{transition:transform .35s var(--ease-out);color:var(--muted)}.cal-title svg.flip{transform:rotate(180deg)}.cal-title-text{display:inline-block}
+.cal-body{position:relative;overflow:hidden;min-height:calc(7*44px + 4px)}
+.cal-view,.cal-title-text{will-change:transform,opacity}
+.anim-next{animation:calNext .38s var(--ease-out) both}.anim-prev{animation:calPrev .38s var(--ease-out) both}.anim-in{animation:calIn .38s var(--ease-out) both}.anim-out{animation:calOut .38s var(--ease-out) both}
+@keyframes calNext{from{opacity:0;transform:translateX(34px)}to{opacity:1;transform:none}}@keyframes calPrev{from{opacity:0;transform:translateX(-34px)}to{opacity:1;transform:none}}
+@keyframes calIn{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}@keyframes calOut{from{opacity:0;transform:scale(1.1)}to{opacity:1;transform:none}}
+.cal-months{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:6px 2px;align-content:start}
+.cal-month{min-height:64px;border-radius:16px;background:var(--surface-2);color:var(--text);font-weight:600;font-size:1rem;text-transform:capitalize}.cal-month:hover:not(:disabled){background:var(--accent-soft)}.cal-month.today{box-shadow:inset 0 0 0 2px var(--accent)}.cal-month.on{background:var(--accent);color:#fff;box-shadow:none}
+.cal-day{transition:background .2s,transform .15s var(--ease-out),color .2s}.cal-day:active:not(:disabled){transform:scale(.88)}.cal-day.on{animation:dayPop .3s var(--ease-out)}@keyframes dayPop{from{transform:scale(.7)}to{transform:none}}

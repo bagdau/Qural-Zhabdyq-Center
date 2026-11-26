@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, downloadCsv, type Asset, type Check, type User } from './api';
 import { Scanner } from './Scanner';
 import { langs, useI18n, type Lang } from './i18n';
-import { DatePicker, Select, toIso } from './ui';
+import { DatePicker, Presence, Select, toIso } from './ui';
+import { ThemeToggle, reducedMotion } from './theme';
+import { flushSync } from 'react-dom';
 
 type View = 'assets' | 'scanner' | 'journal' | 'passport' | 'admin';
 const assetFields: (keyof Asset)[] = ['id','name','room','building','inventoryNo','status','notes','cpu','systemSerial','monitor','monitorSerial','keyboard','keyboardSerial','mouse','mouseSerial'];
@@ -33,8 +35,25 @@ function Icon({ name, size = 20 }: { name: string; size?: number }) {
 const statusTone = (value: string) => value === 'Жұмыс істейді' || value === 'Сәйкес' ? 'ok' : value === 'Жөндеу қажет' || value === 'Ақау анықталды' ? 'warn' : value === 'Қолданыста емес' || value === 'Құрылғы жетіспейді' ? 'bad' : 'off';
 function Chip({ value }: { value: string }) { const i18n = useI18n(); return <span className={`chip ${statusTone(value)}`}>{i18n.value(value)}</span>; }
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+function Counter({ value }: { value: number }) {
+  const [shown, setShown] = useState(0);
+  const prev = useRef(0);
+  useEffect(() => {
+    if (reducedMotion()) { setShown(value); prev.current = value; return; }
+    const from = prev.current, start = performance.now();
+    let frame = 0;
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / 700);
+      setShown(Math.round(from + (value - from) * (1 - Math.pow(1 - progress, 3))));
+      if (progress < 1) frame = requestAnimationFrame(tick); else prev.current = value;
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return <>{shown}</>;
+}
 function Kpi({ label, value, hint, tone, icon, percent }: { label: string; value: number; hint: string; tone: string; icon: string; percent?: number }) {
-  return <article className={`kpi ${tone}`}><div className="kpi-top"><span>{label}</span><span className="kpi-icon"><Icon name={icon} size={18}/></span></div><strong>{value}<small>{hint}</small></strong>{percent !== undefined && <div className="bar"><i style={{width:`${percent}%`}}/></div>}</article>;
+  return <article className={`kpi ${tone}`}><div className="kpi-top"><span>{label}</span><span className="kpi-icon"><Icon name={icon} size={18}/></span></div><strong><Counter value={value}/><small>{hint}</small></strong>{percent !== undefined && <div className="bar"><i style={{width:`${percent}%`}}/></div>}</article>;
 }
 function LangSwitch() {
   const { lang, setLang, t } = useI18n();
@@ -127,8 +146,9 @@ export function App() {
   const navigate = (view: View, id = '') => {
     if (route.view === 'assets') listScroll.current = window.scrollY;
     const path = view === 'passport' ? `/computer/${encodeURIComponent(id)}` : view === 'assets' ? '/' : `/?tab=${view}`;
-    history.pushState({}, '', path); setRoute({view,id}); setMessage('');
-    if (view !== 'assets') window.scrollTo(0,0);
+    const apply = () => { history.pushState({}, '', path); setRoute({view,id}); setMessage(''); if (view !== 'assets') window.scrollTo(0,0); };
+    const doc = document as Document & { startViewTransition?: (callback: () => void) => unknown };
+    if (doc.startViewTransition && !reducedMotion()) doc.startViewTransition(() => { flushSync(apply); }); else apply();
   };
   const closeDrawer = () => { setDrawer(false); requestAnimationFrame(() => opener.current?.focus()); };
   useEffect(() => {
@@ -180,7 +200,7 @@ export function App() {
   const guideButton = (className: string) => <button className={`${className}${guideSeen ? '' : ' pulse'}`} onClick={() => setGuide(true)} aria-label={t('guide.hint')}><Icon name="help" size={20}/><span>{t('guide.btn')}</span></button>;
 
   if (loading) return <main className="center"><p className="muted">{t('loading')}</p></main>;
-  if (!user) return <main className="center login-bg"><div className="login-lang"><LangSwitch/></div><div className="login-wrap">
+  if (!user) return <main className="center login-bg"><div className="login-lang"><ThemeToggle/><LangSwitch/></div><div className="login-wrap">
     <div className="login-brand"><span className="logo"><Icon name="archive" size={28}/></span><strong>Qural-Zhabdyq Center</strong><span className="chip off">{t('brand.sub')}</span></div>
     <form className="panel login" onSubmit={signIn}><h1>{t('login.title')}</h1><p className="muted">{t('login.lead')}</p>
       {message && <p role="alert" className="error"><Icon name="warning" size={18}/><span>{message}</span></p>}
@@ -221,7 +241,7 @@ export function App() {
   const parts = passport ? equipment(passport.asset) : [];
   return <div className="shell" lang={lang}>
     <header className="top"><div className="brand-block"><span className="logo"><Icon name="archive" size={22}/></span><strong className="brand">Qural-Zhabdyq Center</strong></div>
-      <div className="top-tools">{guideButton('guide-btn')}<LangSwitch/><button className="ghost icon logout" onClick={signOut} aria-label={t('logout')}><Icon name="logout" size={20}/></button></div></header>
+      <div className="top-tools">{guideButton('guide-btn')}<LangSwitch/><ThemeToggle/><button className="ghost icon logout" onClick={signOut} aria-label={t('logout')}><Icon name="logout" size={20}/></button></div></header>
     <div className="body">
       <aside className="sidebar" aria-label={t('nav.main')}>
         <div className="brand-block side-brand"><span className="logo"><Icon name="archive" size={22}/></span><div><strong className="brand">Qural-Zhabdyq Center</strong><small>{t('brand.sub')}</small></div></div>
@@ -229,7 +249,7 @@ export function App() {
         <nav>{tabs.map(tab => <button key={tab.view} className="side-link" aria-current={tab.current ? 'page' : undefined} onClick={() => navigate(tab.view)}><Icon name={tab.icon}/><span>{tab.label}</span>{tab.view === 'admin' && <em>ADMIN</em>}</button>)}</nav>
         <div className="side-foot">
           {guideButton('guide-btn wide-guide')}
-          <LangSwitch/>
+          <div className="lang-row"><LangSwitch/><ThemeToggle/></div>
           <div className="profile"><span className="avatar" aria-hidden="true">{initials(user.name) || <Icon name="user" size={18}/>}</span><div className="account"><strong title={user.email}>{user.name}</strong><small>{admin ? t('role.admin') : t('role.teacher')}</small></div><button className="ghost icon logout" onClick={signOut} aria-label={t('logout')} title={t('logout')}><Icon name="logout" size={20}/></button></div>
         </div>
       </aside>
@@ -257,11 +277,11 @@ export function App() {
           {!assets.length && <p className="muted pad">{t('admin.none')}</p>}</section></section>}
       </main></div>
     <nav className="bottom-nav" aria-label={t('nav.main')}><button aria-current={route.view === 'assets' || route.view === 'passport' ? 'page':undefined} onClick={() => navigate('assets')}><Icon name="archive" size={24}/><span>{t('nav.assetsShort')}</span></button><button className="fab" aria-current={route.view === 'scanner' ? 'page':undefined} onClick={() => navigate('scanner')}><span className="fab-icon"><Icon name="scan" size={28}/></span><span>{t('nav.scanner')}</span></button><button aria-current={route.view === 'journal' ? 'page':undefined} onClick={() => navigate('journal')}><Icon name="journal" size={24}/><span>{t('nav.journal')}</span></button>{admin && <button className="admin-nav" aria-current={route.view === 'admin' ? 'page':undefined} onClick={() => navigate('admin')}><Icon name="shield" size={24}/><span>{t('nav.adminShort')}</span></button>}</nav>
-    {drawer && <div className="drawer-backdrop" onMouseDown={event => {if (event.target === event.currentTarget) closeDrawer();}}><section className="drawer" role="dialog" aria-modal="true" aria-label={t('filters')}><div className="drawer-handle" onTouchStart={event => {drawerStart.current=event.touches[0].clientY;}} onTouchEnd={event => {if (drawerStart.current !== null && event.changedTouches[0].clientY - drawerStart.current > 65) closeDrawer(); drawerStart.current=null;}}><span/></div><div className="heading sheet-head"><h2><Icon name="filter" size={22}/>{t('filters')}</h2><button className="ghost icon" onClick={closeDrawer} aria-label={t('close')}><Icon name="close"/></button></div>{chipFilters}<div className="actions two"><button className="secondary" onClick={() => { setRoom(''); setStatus(''); }}>{t('clear')}</button><button className="primary" onClick={closeDrawer}>{t('apply')}</button></div></section></div>}
-    {confirmCheck && passport && <div className="modal-backdrop"><section className="modal sheet" role="dialog" aria-modal="true" aria-label={t('confirm.title')}><div className="drawer-handle"><span/></div><div className="heading sheet-head"><div className="sheet-title"><span className="part-icon"><Icon name="shield"/></span><div><h2>{t('confirm.title')}</h2><p className="muted">{t('confirm.sub')}</p></div></div></div>
+    <Presence show={drawer}>{() => <div className="drawer-backdrop" onMouseDown={event => {if (event.target === event.currentTarget) closeDrawer();}}><section className="drawer" role="dialog" aria-modal="true" aria-label={t('filters')}><div className="drawer-handle" onTouchStart={event => {drawerStart.current=event.touches[0].clientY;}} onTouchEnd={event => {if (drawerStart.current !== null && event.changedTouches[0].clientY - drawerStart.current > 65) closeDrawer(); drawerStart.current=null;}}><span/></div><div className="heading sheet-head"><h2><Icon name="filter" size={22}/>{t('filters')}</h2><button className="ghost icon" onClick={closeDrawer} aria-label={t('close')}><Icon name="close"/></button></div>{chipFilters}<div className="actions two"><button className="secondary" onClick={() => { setRoom(''); setStatus(''); }}>{t('clear')}</button><button className="primary" onClick={closeDrawer}>{t('apply')}</button></div></section></div>}</Presence>
+    <Presence show={confirmCheck && !!passport}>{() => passport && <div className="modal-backdrop"><section className="modal sheet" role="dialog" aria-modal="true" aria-label={t('confirm.title')}><div className="drawer-handle"><span/></div><div className="heading sheet-head"><div className="sheet-title"><span className="part-icon"><Icon name="shield"/></span><div><h2>{t('confirm.title')}</h2><p className="muted">{t('confirm.sub')}</p></div></div></div>
       <dl className="summary"><div><dt>{t('confirm.code')}</dt><dd className="mono">#{passport.asset.id}</dd></div><div><dt>{t('confirm.name')}</dt><dd>{passport.asset.name}</dd></div><div><dt>{t('confirm.place')}</dt><dd>{t('room', { n: passport.asset.room })}</dd></div><div><dt>{t('confirm.result')}</dt><dd><Chip value={result}/></dd></div></dl><p className="quote"><span className="muted">{t('confirm.note')}</span> {note ? `«${note}»` : '—'}</p>
-      {checkError && <p role="alert" className="error"><Icon name="warning" size={18}/><span>{checkError}</span></p>}<div className="actions two"><button className="secondary" onClick={() => setConfirmCheck(false)} disabled={sending}>{t('confirm.edit')}</button><button className="primary" onClick={() => void sendCheck()} disabled={sending}>{sending ? t('confirm.sending') : t('confirm.ok')}</button></div></section></div>}
-    {editing && admin && <div className="modal-backdrop"><section className="modal sheet edit-modal" role="dialog" aria-modal="true" aria-label={t('edit.aria')}><div className="drawer-handle"><span/></div><div className="heading sheet-head"><h2>{editing === 'new' ? t('edit.add') : t('edit.edit')}</h2><button className="ghost icon" onClick={() => setEditing(null)} aria-label={t('close')}><Icon name="close"/></button></div><form onSubmit={saveAsset}><div className="form-grid">{assetFields.map(key => key === 'status' ? <div className="field" key={key}><span>{t('f.status')}</span><Select label={t('f.status')} value={assetDraft.status || statuses[0]} options={statuses.map(item => ({ value: item, label: value(item) }))} onChange={next => setAssetDraft({...assetDraft,status:next})}/></div> : <label key={key}>{t('f.' + key)}<input value={assetDraft[key] || ''} onChange={event => setAssetDraft({...assetDraft,[key]:event.target.value})} disabled={key === 'id' && editing !== 'new'} required={['id','name','room'].includes(key)}/></label>)}</div><div className="actions"><button className="primary">{t('save')}</button>{editing !== 'new' && <button type="button" className="danger" onClick={() => void deleteAsset()}>{t('delete')}</button>}</div></form></section></div>}
-    {guide && <Guide onClose={closeGuide}/>}
+      {checkError && <p role="alert" className="error"><Icon name="warning" size={18}/><span>{checkError}</span></p>}<div className="actions two"><button className="secondary" onClick={() => setConfirmCheck(false)} disabled={sending}>{t('confirm.edit')}</button><button className="primary" onClick={() => void sendCheck()} disabled={sending}>{sending ? t('confirm.sending') : t('confirm.ok')}</button></div></section></div>}</Presence>
+    <Presence show={!!editing && admin}>{() => editing && <div className="modal-backdrop"><section className="modal sheet edit-modal" role="dialog" aria-modal="true" aria-label={t('edit.aria')}><div className="drawer-handle"><span/></div><div className="heading sheet-head"><h2>{editing === 'new' ? t('edit.add') : t('edit.edit')}</h2><button className="ghost icon" onClick={() => setEditing(null)} aria-label={t('close')}><Icon name="close"/></button></div><form onSubmit={saveAsset}><div className="form-grid">{assetFields.map(key => key === 'status' ? <div className="field" key={key}><span>{t('f.status')}</span><Select label={t('f.status')} value={assetDraft.status || statuses[0]} options={statuses.map(item => ({ value: item, label: value(item) }))} onChange={next => setAssetDraft({...assetDraft,status:next})}/></div> : <label key={key}>{t('f.' + key)}<input value={assetDraft[key] || ''} onChange={event => setAssetDraft({...assetDraft,[key]:event.target.value})} disabled={key === 'id' && editing !== 'new'} required={['id','name','room'].includes(key)}/></label>)}</div><div className="actions"><button className="primary">{t('save')}</button>{editing !== 'new' && <button type="button" className="danger" onClick={() => void deleteAsset()}>{t('delete')}</button>}</div></form></section></div>}</Presence>
+    <Presence show={guide}>{() => <Guide onClose={closeGuide}/>}</Presence>
   </div>;
 }
