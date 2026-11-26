@@ -1,0 +1,20 @@
+.print-sheet{display:none}
+@media print{
+  @page{size:A4;margin:12mm}
+  :root,:root[data-theme=dark]{color-scheme:light!important}
+  body{background:#fff!important;color:#111!important}
+  .shell{min-height:0!important}
+  .shell>.top,.shell>.body,.shell>.bottom-nav,.shell>.drawer-backdrop,.shell>.modal-backdrop,.shell>.presence{display:none!important}
+  .print-sheet{display:block!important;position:static;background:#fff;color:#111;font:10pt/1.35 Arial,sans-serif}
+  .print-header{display:flex;justify-content:space-between;gap:10mm;border-bottom:1px solid #777;padding-bottom:4mm;margin-bottom:6mm;font-size:9pt;color:#333}
+  .print-sheet h1{font-size:17pt;margin:0 0 3mm;color:#111}
+  .print-sheet p{margin:0 0 5mm;color:#444}
+  .print-sheet table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left}
+  .print-sheet thead{display:table-header-group}
+  .print-sheet tr{break-inside:avoid;page-break-inside:avoid}
+  .print-sheet th,.print-sheet td{border:1px solid #999;padding:2.5mm 2mm;vertical-align:top;overflow-wrap:anywhere;font-size:8pt;background:#fff!important;color:#111!important}
+  .print-sheet th{font-weight:700;background:#e9edf2!important}
+  .print-sheet td:last-child{white-space:pre-wrap}
+  .print-qr-label{width:72mm;min-height:82mm;padding:5mm;border:1px dashed #555;display:flex;flex-direction:column;align-items:center;gap:2mm;text-align:center;break-inside:avoid}
+  .print-qr-label strong{font-size:10pt}.print-qr-label img{width:50mm;height:50mm;object-fit:contain}.print-qr-label b{font:700 13pt/1.2 Arial,sans-serif}.print-qr-label span{font-size:9pt}.print-qr-label small{font-size:8pt;color:#333}
+}

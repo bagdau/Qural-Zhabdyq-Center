@@ -1,0 +1,45 @@
+# Optional, local Wi-Fi only. Start together with compose.yaml.
+# LAN_HOST_IP must be the host's current Wi-Fi IPv4 address, never 0.0.0.0.
+services:
+  api-lan:
+    build: { context: ., dockerfile: Dockerfile.api }
+    depends_on:
+      auth-seed: { condition: service_completed_successfully }
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://campusasset_app:${LOCAL_APP_PASSWORD:?Set LOCAL_APP_PASSWORD}@db:5432/campusasset_local
+      DATABASE_LOCAL_NO_TLS: "1"
+      SUPABASE_URL: http://auth:9999
+      SUPABASE_AUTH_BASE_PATH: /
+      SUPABASE_PUBLISHABLE_KEY: local-development-only
+      ALLOW_LOCAL_AUTH_HTTP: "1"
+      LOCAL_AUTH_JWT_SECRET: ${LOCAL_AUTH_JWT_SECRET:?Set LOCAL_AUTH_JWT_SECRET}
+      PUBLIC_APP_ORIGIN: ${PUBLIC_APP_ORIGIN:?Set PUBLIC_APP_ORIGIN}
+      LOCAL_WEB_ORIGIN: https://${LAN_HOST_IP:?Set LAN_HOST_IP to the host Wi-Fi IPv4 address}:8443
+      SECURE_COOKIES: "1"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  lan-proxy:
+    image: caddy:2-alpine
+    user: "1000:1000"
+    depends_on:
+      web: { condition: service_started }
+      api-lan: { condition: service_healthy }
+    environment:
+      LAN_HOST_IP: ${LAN_HOST_IP:?Set LAN_HOST_IP to the host Wi-Fi IPv4 address}
+    ports:
+      - "${LAN_HOST_IP:?Set LAN_HOST_IP to the host Wi-Fi IPv4 address}:8443:8443"
+    volumes:
+      - ./docker/Caddyfile.lan:/etc/caddy/Caddyfile:ro
+      - campusasset_lan_caddy_data:/data
+      - campusasset_lan_caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  campusasset_lan_caddy_data:
+  campusasset_lan_caddy_config:

@@ -3,6 +3,7 @@ data/db.json
 data/db.json.tmp
 .DS_Store
 .env
+.local-certs/
 .vercel
 
 .env.*

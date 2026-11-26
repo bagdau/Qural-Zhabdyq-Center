@@ -9,6 +9,7 @@ import { Login } from './Login';
 import { langs, useI18n, type Lang } from './i18n';
 import { DatePicker, Presence, Select, toIso } from './ui';
 import { ThemeToggle, reducedMotion } from './theme';
+import { PrintSheet, type PrintTarget } from './PrintSheet';
 import { flushSync } from 'react-dom';
 
 type View = 'workspace' | 'assets' | 'scanner' | 'journal' | 'planning' | 'passport' | 'admin' | 'accounts';
@@ -31,7 +32,7 @@ const iconPaths: Record<string,string> = {
   mouse:'M6 9a6 6 0 0 1 12 0v6a6 6 0 0 1-12 0z|M12 6v4', cpu:'M7 7h10v10H7z|M9 3v4|M15 3v4|M9 17v4|M15 17v4|M3 9h4|M3 15h4|M17 9h4|M17 15h4',
   check:'M5 12l4 4 10-10', warning:'M12 4l9 16H3z|M12 10v4|M12 17h.01', logout:'M9 4H5v16h4|M16 8l4 4-4 4|M20 12H9', user:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M4 21a8 8 0 0 1 16 0',
   clock:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M12 7v5l3 2', wrench:'M14 6a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9z', ban:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M6 6l12 12',
-  help:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M9.5 9.2a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1 1-1.1 1.8|M12 17h.01'
+  help:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M9.5 9.2a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1 1-1.1 1.8|M12 17h.01', print:'M6 9V3h12v6|M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2|M6 14h12v7H6z|M18 12h.01'
 };
 function Icon({ name, size = 20 }: { name: string; size?: number }) {
   return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{iconPaths[name].split('|').map(d => <path key={d} d={d}/>)}</svg>;
@@ -115,6 +116,9 @@ export function App() {
   const [assetDraft, setAssetDraft] = useState<Record<string,string>>({});
   const [assetError, setAssetError] = useState('');
   const [assetSaving, setAssetSaving] = useState(false);
+  const [printTarget, setPrintTarget] = useState<PrintTarget | null>(null);
+  const [printQrSrc, setPrintQrSrc] = useState('');
+  const printQrUrl = useRef('');
 
   const resetPrivate = () => { setUser(null); setAssets([]); setChecks([]); setPlans([]); setPassport(null); setOrigins([]); setConfirmCheck(false); setGuide(false); };
   const closeGuide = () => { setGuide(false); setGuideSeen(true); localStorage.setItem(guideSeenKey, '1'); };
@@ -234,6 +238,42 @@ export function App() {
   const percent = (count: number) => assets.length ? Math.round(count * 100 / assets.length) : 0;
   const activeFilters = (room ? 1 : 0) + (status ? 1 : 0);
   const shown = checks.filter(item => { const day = toIso(new Date(item.checkedAt)); return (!from || day >= from) && (!to || day <= to); });
+  const print = async (target: PrintTarget) => {
+    try {
+      let qrSrc = '';
+      if (target === 'qr') {
+        if (!passport || passport.asset.id !== route.id) return;
+        const response = await fetch(`/api/assets/${encodeURIComponent(passport.asset.id)}/qr.png`, { credentials:'same-origin', cache:'no-store' });
+        if (!response.ok) {
+          if (response.status === 401 || response.status === 403) window.dispatchEvent(new Event('campusasset:access-lost'));
+          throw new Error(`${response.status} ${response.statusText}`);
+        }
+        qrSrc = URL.createObjectURL(await response.blob());
+        printQrUrl.current = qrSrc;
+        await new Promise<void>((resolve, reject) => {
+          const image = new Image();
+          image.onload = () => resolve();
+          image.onerror = () => reject(new Error(t('print.qrLoadFailed')));
+          image.src = qrSrc;
+        });
+      }
+      flushSync(() => { setPrintQrSrc(qrSrc); setPrintTarget(target); });
+      const cleanup = () => {
+        setPrintTarget(null);
+        setPrintQrSrc('');
+        if (printQrUrl.current) URL.revokeObjectURL(printQrUrl.current);
+        printQrUrl.current = '';
+      };
+      window.addEventListener('afterprint', cleanup, { once:true });
+      window.print();
+    } catch (error) {
+      setPrintTarget(null);
+      setPrintQrSrc('');
+      if (printQrUrl.current) URL.revokeObjectURL(printQrUrl.current);
+      printQrUrl.current = '';
+      setMessage(t('print.failed', { e: (error as Error).message }));
+    }
+  };
   const nameOf = (id: string) => assets.find(item => item.id === id)?.name;
   const admin = user.role === 'admin';
   const canCheck = user.role !== 'employee';
@@ -276,7 +316,7 @@ export function App() {
       </aside>
       <main className="content">{message && <p role="status" className="message"><Icon name="check" size={18}/><span>{message}</span></p>}
       {route.view === 'workspace' && user.role !== 'admin' && <Workspace role={user.role} name={user.name} assets={assets} plans={plans} onOpenPassport={id => navigate('passport', id)} onOpenScanner={() => navigate('scanner')} onOpenPlanning={() => navigate('planning')} onOpenJournal={() => navigate('journal')}/>}
-      {route.view === 'assets' && <section className="page"><div className="heading"><div><span className="eyebrow">{t('assets.total', { n: assets.length })}</span><h1>{t('assets.title')}</h1></div><div className="head-actions">{admin && <button className="secondary desktop-only" onClick={() => openEditor('new')}><Icon name="plus" size={18}/>{t('assets.add')}</button>}<button className="primary desktop-only" onClick={() => navigate('scanner')}><Icon name="scan" size={18}/>{t('assets.quickScan')}</button></div></div>
+      {route.view === 'assets' && <section className="page"><div className="heading"><div><span className="eyebrow">{t('assets.total', { n: assets.length })}</span><h1>{t('assets.title')}</h1></div><div className="head-actions"><button className="secondary" onClick={() => void print('assets')}><Icon name="print" size={18}/>{t('print.assets')}</button>{admin && <button className="secondary desktop-only" onClick={() => openEditor('new')}><Icon name="plus" size={18}/>{t('assets.add')}</button>}<button className="primary desktop-only" onClick={() => navigate('scanner')}><Icon name="scan" size={18}/>{t('assets.quickScan')}</button></div></div>
         <div className="kpis"><Kpi label={t('kpi.active')} value={working} hint={`/ ${percent(working)}%`} tone="ok" icon="check" percent={percent(working)}/><Kpi label={t('kpi.repair')} value={repair} hint={t('unit.units')} tone="warn" icon="wrench" percent={percent(repair)}/><Kpi label={t('kpi.unchecked')} value={unchecked} hint={t('unit.items')} tone="bad" icon="clock" percent={percent(unchecked)}/><Kpi label={t('kpi.retired')} value={retired} hint={t('unit.act')} tone="off" icon="ban" percent={percent(retired)}/></div>
         <div className="panel toolbar"><div className="filters"><label className="search"><span className="sr">{t('search.aria')}</span><Icon name="search"/><input value={search} onChange={event => setSearch(event.target.value)} type="search" placeholder={t('search.ph')} aria-label={t('search.aria')}/></label><button className="secondary mobile-only" ref={opener} onClick={() => setDrawer(true)}><Icon name="filter" size={18}/>{t('filters')}{activeFilters > 0 && <span className="count">{activeFilters}</span>}</button></div><div className="desktop-only">{chipFilters}</div></div>
         <p className="muted result-line">{t('result.line', { a: visible.length, b: assets.length })}</p>
@@ -284,19 +324,19 @@ export function App() {
         {!visible.length && <div className="empty panel"><Icon name="search" size={28}/><p>{t('notFound')}</p></div>}
       </section>}
       {route.view === 'scanner' && <Scanner origins={origins} open={id => navigate('passport',id)}/>}
-      {route.view === 'journal' && <section className="page"><div className="heading"><div><span className="eyebrow">{t('journal.total', { n: shown.length })}</span><h1>{t('journal.title')}</h1></div></div><div className="panel date-filter" role="group" aria-label={t('journal.period')}><DatePicker label={t('cal.from')} value={from} max={to || undefined} onChange={setFrom}/><DatePicker label={t('cal.to')} value={to} min={from || undefined} onChange={setTo}/>{(from || to) && <button className="ghost" onClick={() => { setFrom(''); setTo(''); }}>{t('clear')}</button>}</div><div className="cards journal">{shown.map(item => <article className="panel check-card" key={item.id}><div className="check-top"><span className="date"><Icon name="journal" size={16}/>{date(item.checkedAt)}</span><Chip value={item.result}/></div><strong>{nameOf(item.assetId) || item.assetId}</strong><span className="mono">#{item.assetId}</span><div className="inspector"><span className="avatar sm">{initials(item.inspector)}</span><span>{t('journal.by')} <b>{item.inspector}</b></span></div>{item.note && <p className="note">«{item.note}»</p>}<button className="link" onClick={() => navigate('passport',item.assetId)}>{t('journal.view')} <Icon name="chevron" size={16}/></button></article>)}</div>{!shown.length && <div className="empty panel"><Icon name="journal" size={28}/><p>{checks.length ? t('journal.noMatch') : t('journal.empty')}</p></div>}</section>}
+      {route.view === 'journal' && <section className="page"><div className="heading"><div><span className="eyebrow">{t('journal.total', { n: shown.length })}</span><h1>{t('journal.title')}</h1></div><div className="head-actions"><button className="secondary" onClick={() => void print('journal')}><Icon name="print" size={18}/>{t('print.journal')}</button></div></div><div className="panel date-filter" role="group" aria-label={t('journal.period')}><DatePicker label={t('cal.from')} value={from} max={to || undefined} onChange={setFrom}/><DatePicker label={t('cal.to')} value={to} min={from || undefined} onChange={setTo}/>{(from || to) && <button className="ghost" onClick={() => { setFrom(''); setTo(''); }}>{t('clear')}</button>}</div><div className="cards journal">{shown.map(item => <article className="panel check-card" key={item.id}><div className="check-top"><span className="date"><Icon name="journal" size={16}/>{date(item.checkedAt)}</span><Chip value={item.result}/></div><strong>{nameOf(item.assetId) || item.assetId}</strong><span className="mono">#{item.assetId}</span><div className="inspector"><span className="avatar sm">{initials(item.inspector)}</span><span>{t('journal.by')} <b>{item.inspector}</b></span></div>{item.note && <p className="note">«{item.note}»</p>}<button className="link" onClick={() => navigate('passport',item.assetId)}>{t('journal.view')} <Icon name="chevron" size={16}/></button></article>)}</div>{!shown.length && <div className="empty panel"><Icon name="journal" size={28}/><p>{checks.length ? t('journal.noMatch') : t('journal.empty')}</p></div>}</section>}
       {route.view === 'planning' && <Planning admin={admin} assets={assets} onOpenPassport={id => navigate('passport', id)}/>}
       {route.view === 'passport' && <section className="page passport"><button className="ghost back" onClick={() => navigate('assets')}><Icon name="back" size={18}/>{t('passport.back')}</button>{passport?.asset.id === route.id ? <><div className="panel passport-head"><div><div className="head-line"><span className="mono">#{passport.asset.id}</span><span className="chip off">{t('passport.tag')}</span></div><h1>{passport.asset.name}</h1><p className="muted">{roomLabel(passport.asset)}</p></div><div className="head-side"><Chip value={passport.asset.status}/>{admin && <button className="secondary" onClick={() => openEditor(passport.asset)}><Icon name="edit" size={18}/>{t('passport.edit')}</button>}</div></div>
         <div className="detail-grid"><div className="stack">{parts.length > 0 && <section className="panel"><h2>{t('passport.parts')}</h2><ul className="parts">{parts.map(part => <li key={part.name}><span className="part-icon"><Icon name={part.icon}/></span><div><strong>{part.name}</strong><span>{part.model || '—'}</span></div><code>{part.serial ? `S/N: ${part.serial}` : '—'}</code></li>)}</ul></section>}
           <section className="panel"><h2>{t('passport.reg')}</h2><dl>{(['id','room','building','inventoryNo','status','notes'] as (keyof Asset)[]).map(key => <div key={key}><dt>{t('f.' + key)}</dt><dd className={key === 'id' || key === 'inventoryNo' ? 'mono' : undefined}>{key === 'status' ? value(passport.asset.status) : passport.asset[key] || '—'}</dd></div>)}</dl></section></div>
-          <div className="stack"><section className="panel qr-card"><img className="qr" src={`/api/assets/${encodeURIComponent(passport.asset.id)}/qr.png`} alt={t('passport.qrAlt')} /><div><strong>{t('passport.qr')}</strong><p className="muted">{t('passport.qrSub')}</p><span className="mono">{passport.asset.id}</span></div></section>
+          <div className="stack"><section className="panel qr-card"><img className="qr" src={`/api/assets/${encodeURIComponent(passport.asset.id)}/qr.png`} alt={t('passport.qrAlt')} /><div><strong>{t('passport.qr')}</strong><p className="muted">{t('passport.qrSub')}</p><span className="mono">{passport.asset.id}</span><button className="secondary print-qr-button" onClick={() => void print('qr')}><Icon name="print" size={18}/>{t('print.qr')}</button></div></section>
             {canCheck && <section className="panel check-form"><h2>{t('check.title')}</h2><div className="field"><span>{t('check.result')}</span><Select label={t('check.result')} value={result} options={results.map(item => ({ value: item, label: value(item) }))} onChange={next => {setResult(next); submission.current=crypto.randomUUID();}}/></div><label>{t('check.note')}<textarea value={note} onChange={event => {setNote(event.target.value); submission.current=crypto.randomUUID();}} maxLength={500} placeholder={t('check.notePh')}/></label><button className="primary wide" onClick={() => setConfirmCheck(true)}><Icon name="check" size={18}/>{t('check.review')}</button></section>}
             <section className="panel"><h2>{t('check.history')}</h2>{passport.checks.length ? <ol className="timeline">{passport.checks.map(item => <li key={item.id}><div className="tl-top"><strong>{value(item.result)}</strong><span className="muted">{date(item.checkedAt)}</span></div><span className="muted">{t('journal.by')} {item.inspector}</span>{item.note && <p>{item.note}</p>}</li>)}</ol> : <p className="muted">{t('check.noHistory')}</p>}</section></div></div>
         </> : <p className="muted">{t('passport.loading')}</p>}</section>}
       {route.view === 'accounts' && admin && <Accounts currentUserId={user.id}/>}
       {route.view === 'admin' && admin && <section className="page"><div className="heading"><div><span className="eyebrow dark">{t('admin.mode')}</span><h1>{t('admin.title')}</h1><p className="muted">{t('admin.lead')}</p></div></div>
         <div className="kpis"><Kpi label={t('kpi.total')} value={assets.length} hint={t('unit.units')} tone="info" icon="archive"/><Kpi label={t('kpi.active')} value={working} hint={`/ ${percent(working)}%`} tone="ok" icon="check" percent={percent(working)}/><Kpi label={t('kpi.attention')} value={repair + unchecked} hint={t('unit.units')} tone="bad" icon="warning"/><Kpi label={t('kpi.records')} value={checks.length} hint={t('unit.checks')} tone="info" icon="journal"/></div>
-        <section className="panel"><div className="admin-bar"><h2>{t('admin.list')}</h2><div className="head-actions"><button className="secondary" onClick={() => navigate('accounts')}><Icon name="user" size={18}/>{t('nav.accounts')}</button><button className="secondary" onClick={() => void downloadExcel().catch(error => setMessage(error.message))}><Icon name="download" size={18}/>{t('admin.csv')}</button><button className="primary" onClick={() => openEditor('new')}><Icon name="plus" size={18}/>{t('admin.addNew')}</button></div></div>
+        <section className="panel"><div className="admin-bar"><h2>{t('admin.list')}</h2><div className="head-actions"><button className="secondary" onClick={() => navigate('accounts')}><Icon name="user" size={18}/>{t('nav.accounts')}</button><button className="secondary" onClick={() => void print('assets')}><Icon name="print" size={18}/>{t('print.assets')}</button><button className="secondary" onClick={() => void downloadExcel().catch(error => setMessage(error.message))}><Icon name="download" size={18}/>{t('admin.csv')}</button><button className="primary" onClick={() => openEditor('new')}><Icon name="plus" size={18}/>{t('admin.addNew')}</button></div></div>
           <div className="admin-mobile-cards">{assets.map(item => <button className="asset-card" key={item.id} onClick={() => navigate('passport',item.id)}><span className="card-body"><span className="card-top"><span className="mono">{item.id}</span><Chip value={item.status}/></span><strong>{item.name}</strong><span className="meta"><span>{roomLabel(item)}</span><span><Icon name="clock" size={14}/> {t('checkedOn', { d: date(lastChecks.get(item.id)) })}</span></span></span><span className="card-go"><Icon name="chevron"/></span></button>)}</div>
           <div className="table-wrap"><table><thead><tr><th>{t('admin.colCode')}</th><th>{t('f.name')}</th><th>{t('f.room')}</th><th>{t('admin.colLast')}</th><th>{t('admin.colStatus')}</th><th><span className="sr">{t('admin.colAction')}</span></th></tr></thead><tbody>{assets.map(item => <tr key={item.id}><td className="mono">#{item.id}</td><td><strong>{item.name}</strong></td><td>№ {item.room}{item.building ? <small>{item.building}</small> : null}</td><td>{date(lastChecks.get(item.id))}</td><td><Chip value={item.status}/></td><td><button className="ghost" onClick={() => navigate('passport',item.id)}>{t('admin.passport')} <Icon name="chevron" size={16}/></button></td></tr>)}</tbody></table></div>
           {!assets.length && <p className="muted pad">{t('admin.none')}</p>}</section></section>}
@@ -308,5 +348,6 @@ export function App() {
       {checkError && <p role="alert" className="error"><Icon name="warning" size={18}/><span>{checkError}</span></p>}<div className="actions two"><button className="secondary" onClick={() => setConfirmCheck(false)} disabled={sending}>{t('confirm.edit')}</button><button className="primary" onClick={() => void sendCheck()} disabled={sending}>{sending ? t('confirm.sending') : t('confirm.ok')}</button></div></section></div>}</Presence>
     <Presence show={!!editing && admin}>{() => editing && <AssetEditor editing={editing} draft={assetDraft} setDraft={setAssetDraft} onClose={() => setEditing(null)} onSave={saveAsset} onDelete={() => void deleteAsset()} error={assetError} saving={assetSaving}/>}</Presence>
     <Presence show={guide}>{() => <Guide onClose={closeGuide}/>}</Presence>
+    {printTarget && <PrintSheet target={printTarget} assets={printTarget === 'assets' ? route.view === 'admin' ? assets : visible : assets} checks={shown} asset={passport?.asset || null} qrSrc={printQrSrc} lastChecks={lastChecks}/>}
   </div>;
 }
