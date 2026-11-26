@@ -63,6 +63,7 @@ export function makeHandler(pool: pg.Pool) {
       if (method === 'POST' && pathname === '/api/auth/login') return json(res,200,{user:await signIn(res,await bodyJson(req))});
       if (method === 'POST' && pathname === '/api/auth/refresh') return json(res,200,{user:await refresh(req,res)});
       if (method === 'POST' && pathname === '/api/auth/logout') { await signOut(req,res); return json(res,200,{ok:true}); }
+      if (method === 'POST' && pathname.startsWith('/api/auth/recovery/') && process.env.PASSWORD_RECOVERY_ENABLED === '0') throw new HttpError(503,'Пошта арқылы құпиясөзді қалпына келтіру әзірге қолжетімсіз. Әкімшіге хабарласыңыз.');
       if (method === 'POST' && pathname === '/api/auth/recovery/request') { await requestPasswordRecovery(await bodyJson(req)); return json(res,200,{ok:true}); }
       if (method === 'POST' && pathname === '/api/auth/recovery/verify') { await verifyPasswordRecovery(res,await bodyJson(req)); return json(res,200,{ok:true}); }
       if (method === 'POST' && pathname === '/api/auth/recovery/password') return json(res,200,{user:await finishPasswordRecovery(req,res,await bodyJson(req))});
@@ -80,7 +81,7 @@ export function makeHandler(pool: pg.Pool) {
         if (method === 'GET') return json(res,200,{users:await listAccounts()});
         if (method === 'POST') { const account = await createAccount(await bodyJson(req)); await auditAccount(user,'account.create',account.id,['email','name','role','password']); return json(res,201,{user:account}); }
       }
-      if (pathname === '/api/admin/users/invite' && method === 'POST') { requireAdmin(user); const account = await inviteAccount(await bodyJson(req)); await auditAccount(user,'account.invite',account.id,['email','name','role']); return json(res,201,{user:account}); }
+      if (pathname === '/api/admin/users/invite' && method === 'POST') { requireAdmin(user); if (process.env.EMAIL_INVITES_ENABLED === '0') throw new HttpError(503,'Пошта арқылы шақыру әзірге қолжетімсіз. Пайдаланушыны бастапқы құпиясөзбен қосыңыз.'); const account = await inviteAccount(await bodyJson(req)); await auditAccount(user,'account.invite',account.id,['email','name','role']); return json(res,201,{user:account}); }
       const accountPath = /^\/api\/admin\/users\/([0-9a-f-]{36})$/i.exec(pathname);
       if (accountPath && method === 'PATCH') {
         requireAdmin(user);

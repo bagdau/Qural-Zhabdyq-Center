@@ -1,0 +1,20 @@
+# Public HTTPS is terminated by the host reverse proxy and Certbot.
+# Use with compose.yaml and an untracked .env whose COMPOSE_PROJECT_NAME is unique.
+services:
+  auth:
+    environment:
+      API_EXTERNAL_URL: https://qural.senim-office.kz
+      GOTRUE_SITE_URL: https://qural.senim-office.kz
+      GOTRUE_URI_ALLOW_LIST: https://qural.senim-office.kz
+  mailpit:
+    ports: !override []
+  api:
+    environment:
+      NODE_ENV: production
+      LOCAL_WEB_ORIGIN: https://qural.senim-office.kz
+      SECURE_COOKIES: "1"
+      PASSWORD_RECOVERY_ENABLED: "0"
+      EMAIL_INVITES_ENABLED: "0"
+  web:
+    ports: !override
+      - "127.0.0.1:5460:8080"
