@@ -26,5 +26,5 @@ cp "$app_dir/docker/nginx.server.conf" "$site"
 nginx -t
 systemctl reload nginx
 install -m 755 "$app_dir/docker/nginx-renew-hook.sh" /etc/letsencrypt/renewal-hooks/deploy/qural-nginx-reload.sh
-certbot renew --dry-run
+certbot renew --cert-name qural.senim-office.kz --dry-run
 curl --fail --silent --show-error https://qural.senim-office.kz/api/health

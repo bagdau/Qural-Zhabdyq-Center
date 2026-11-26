@@ -42,7 +42,7 @@ sudo cp docker/nginx.server.conf /etc/nginx/sites-available/qural.senim-office.k
 sudo nginx -t
 sudo systemctl reload nginx
 sudo install -m 755 docker/nginx-renew-hook.sh /etc/letsencrypt/renewal-hooks/deploy/qural-nginx-reload.sh
-sudo certbot renew --dry-run
+sudo certbot renew --cert-name qural.senim-office.kz --dry-run
 curl -fsS https://qural.senim-office.kz/api/health
 ```
 
