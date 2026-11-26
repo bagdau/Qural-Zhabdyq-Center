@@ -165,6 +165,15 @@ const m: Record<string, [string, string, string]> = {
   'scan.manualLabel': ['Инвентарьлық код немесе паспорт сілтемесі', 'Инвентарный код или ссылка на паспорт', 'Inventory code or passport link'],
   'scan.open': ['Паспортты ашу', 'Открыть паспорт', 'Open passport'],
 
+  'cal.pick': ['Күнді таңдаңыз', 'Выберите дату', 'Pick a date'],
+  'cal.none': ['күн таңдалмаған', 'дата не выбрана', 'no date selected'],
+  'cal.from': ['Бастап', 'С даты', 'From'],
+  'cal.to': ['Дейін', 'По дату', 'To'],
+  'cal.today': ['Бүгін', 'Сегодня', 'Today'],
+  'cal.prev': ['Алдыңғы ай', 'Предыдущий месяц', 'Previous month'],
+  'cal.next': ['Келесі ай', 'Следующий месяц', 'Next month'],
+  'journal.noMatch': ['Таңдалған кезеңде тексеру жоқ.', 'За выбранный период проверок нет.', 'No checks in the selected period.'],
+  'journal.period': ['Кезең бойынша сүзу', 'Фильтр по периоду', 'Filter by period'],
   'guide.btn': ['Гид', 'Гид', 'Guide'],
   'guide.hint': ['Не істеу керек?', 'Не знаете, что делать?', 'Need help?'],
   'guide.title': ['Қысқаша нұсқаулық', 'Короткая инструкция', 'Quick guide'],
@@ -185,7 +194,7 @@ const m: Record<string, [string, string, string]> = {
 };
 
 type Vars = Record<string, string | number>;
-type Ctx = { lang: Lang; setLang: (lang: Lang) => void; t: (key: string, vars?: Vars) => string; value: (raw: string) => string; date: (iso?: string) => string };
+type Ctx = { lang: Lang; locale: string; setLang: (lang: Lang) => void; t: (key: string, vars?: Vars) => string; value: (raw: string) => string; date: (iso?: string) => string };
 const I18nContext = createContext<Ctx | null>(null);
 const initialLang = (): Lang => {
   const saved = localStorage.getItem(storageKey);
@@ -207,7 +216,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       const text = entry ? entry[index] : key;
       return vars ? text.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? '')) : text;
     };
-    return { lang, setLang, t, value: raw => (m['v.' + raw] ? m['v.' + raw][index] : raw), date: iso => iso ? formatter.format(new Date(iso)) : '—' };
+    return { lang, locale, setLang, t, value: raw => (m['v.' + raw] ? m['v.' + raw][index] : raw), date: iso => iso ? formatter.format(new Date(iso)) : '—' };
   }, [lang, setLang]);
   return <I18nContext.Provider value={ctx}>{children}</I18nContext.Provider>;
 }
