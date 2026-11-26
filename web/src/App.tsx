@@ -2,12 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, downloadExcel, type Asset, type Check, type User } from './api';
 import { Scanner } from './Scanner';
 import { AssetEditor } from './AssetEditor';
+import { Planning, type Plan } from './Planning';
+import { Accounts } from './Accounts';
+import { Workspace } from './Workspace';
+import { Login } from './Login';
 import { langs, useI18n, type Lang } from './i18n';
 import { DatePicker, Presence, Select, toIso } from './ui';
 import { ThemeToggle, reducedMotion } from './theme';
 import { flushSync } from 'react-dom';
 
-type View = 'assets' | 'scanner' | 'journal' | 'passport' | 'admin';
+type View = 'workspace' | 'assets' | 'scanner' | 'journal' | 'planning' | 'passport' | 'admin' | 'accounts';
 const results = ['Сәйкес','Ақау анықталды','Құрылғы жетіспейді'];
 const statuses = ['Жұмыс істейді','Жөндеу қажет','Қолданыста емес'];
 const guideSeenKey = 'qz-guide-seen';
@@ -15,12 +19,12 @@ const initialView = (): { view: View; id: string } => {
   const match = /^\/computer\/([A-Za-z0-9-]{3,40})\/?$/.exec(location.pathname);
   if (match) return { view:'passport', id:match[1].toUpperCase() };
   const tab = new URLSearchParams(location.search).get('tab');
-  return { view: tab === 'scanner' || tab === 'journal' || tab === 'admin' ? tab : 'assets', id:'' };
+  return { view: tab === 'workspace' || tab === 'scanner' || tab === 'journal' || tab === 'planning' || tab === 'admin' || tab === 'accounts' ? tab : 'assets', id:'' };
 };
 
 const iconPaths: Record<string,string> = {
   archive:'M3 5h18v4H3z|M5 9v10h14V9|M10 13h4', scan:'M8 3H5a2 2 0 0 0-2 2v3|M16 3h3a2 2 0 0 1 2 2v3|M3 16v3a2 2 0 0 0 2 2h3|M21 16v3a2 2 0 0 1-2 2h-3|M3 12h18',
-  journal:'M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z|M9 8h6|M9 12h6|M9 16h4', shield:'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z|M9 12l2 2 4-4',
+  journal:'M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z|M9 8h6|M9 12h6|M9 16h4', calendar:'M4 5h16v16H4z|M4 10h16|M8 3v4|M16 3v4|M8 14h2|M14 14h2|M8 18h2', shield:'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z|M9 12l2 2 4-4',
   plus:'M12 5v14|M5 12h14', download:'M12 3v12|M8 11l4 4 4-4|M4 20h16', search:'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z|M16 16l4 4',
   filter:'M4 7h10|M18 7h2|M4 17h2|M10 17h10|M14 5v4|M6 15v4', chevron:'M9 6l6 6-6 6', back:'M20 12H5|M11 6l-6 6 6 6', close:'M6 6l12 12|M18 6L6 18',
   edit:'M14 5l5 5|M4 20l5-1L21 7l-4-4L5 15z', monitor:'M3 5h18v12H3z|M12 17v4|M8 21h8', keyboard:'M2 6h20v12H2z|M6 10h1|M10 10h1|M14 10h1|M18 10h1|M7 14h10',
@@ -86,6 +90,7 @@ export function App() {
   const [route, setRoute] = useState(initialView);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [checks, setChecks] = useState<Check[]>([]);
+  const [plans, setPlans] = useState<Plan[]>([]);
   const [passport, setPassport] = useState<{asset:Asset;checks:Check[]} | null>(null);
   const [origins, setOrigins] = useState<string[]>([]);
   const [message, setMessage] = useState('');
@@ -111,13 +116,13 @@ export function App() {
   const [assetError, setAssetError] = useState('');
   const [assetSaving, setAssetSaving] = useState(false);
 
-  const resetPrivate = () => { setUser(null); setAssets([]); setChecks([]); setPassport(null); setOrigins([]); setConfirmCheck(false); setGuide(false); };
+  const resetPrivate = () => { setUser(null); setAssets([]); setChecks([]); setPlans([]); setPassport(null); setOrigins([]); setConfirmCheck(false); setGuide(false); };
   const closeGuide = () => { setGuide(false); setGuideSeen(true); localStorage.setItem(guideSeenKey, '1'); };
   const load = async () => {
-    const [inventory, journal, qr] = await Promise.all([
-      api<{assets:Asset[]}>('assets'), api<{checks:Check[]}>('checks'), api<{origins:string[]}>('qr-origins')
+    const [inventory, journal, qr, planning] = await Promise.all([
+      api<{assets:Asset[]}>('assets'), api<{checks:Check[]}>('checks'), api<{origins:string[]}>('qr-origins'), api<{plans:Plan[]}>('plans')
     ]);
-    setAssets(inventory.assets); setChecks(journal.checks); setOrigins(qr.origins);
+    setAssets(inventory.assets); setChecks(journal.checks); setOrigins(qr.origins); setPlans(planning.plans);
   };
   useEffect(() => {
     const restore = async () => {
@@ -127,6 +132,9 @@ export function App() {
           throw error;
         });
         setUser(session.user); await load();
+        if (location.pathname === '/' && !new URLSearchParams(location.search).has('tab') && session.user.role !== 'admin') {
+          history.replaceState({}, '', '/?tab=workspace'); setRoute({view:'workspace',id:''});
+        }
       } catch { resetPrivate(); } finally { setLoading(false); }
     };
     void restore();
@@ -136,6 +144,14 @@ export function App() {
     return () => { window.removeEventListener('popstate', pop); window.removeEventListener('campusasset:access-lost', resetPrivate); };
   }, []);
   useEffect(() => { if (user && localStorage.getItem(guideSeenKey) !== '1') setGuide(true); }, [user]);
+  useEffect(() => {
+    if (!user) return;
+    if (user.role !== 'admin' && (route.view === 'admin' || route.view === 'accounts')) navigate('workspace');
+  }, [user, route.view]);
+  useEffect(() => {
+    if (!user || route.view !== 'workspace') return;
+    void api<{plans:Plan[]}>('plans').then(data => setPlans(data.plans)).catch(() => {});
+  }, [user, route.view]);
   useEffect(() => {
     if (!user || route.view !== 'passport' || !route.id) return;
     let live = true;
@@ -166,12 +182,11 @@ export function App() {
     for (const item of checks) if (!dates.has(item.assetId)) dates.set(item.assetId,item.checkedAt);
     return dates;
   }, [checks]);
-  const signIn = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); setMessage('');
-    const form = event.currentTarget;
-    const values = Object.fromEntries(new FormData(form));
-    try { const session = await api<{user:User}>('auth/login', { method:'POST', body:JSON.stringify(values) }); setUser(session.user); form.reset(); await load(); }
-    catch (error) { setMessage((error as Error).message); }
+  const acceptSignIn = async (signedUser: User) => {
+    setMessage(''); setUser(signedUser); await load();
+    if (location.pathname === '/' && !new URLSearchParams(location.search).has('tab') && signedUser.role !== 'admin') {
+      history.replaceState({}, '', '/?tab=workspace'); setRoute({view:'workspace',id:''});
+    }
   };
   const sendCheck = async () => {
     if (!passport || sending) return;
@@ -200,18 +215,17 @@ export function App() {
     try { await api(`assets/${encodeURIComponent(editing.id)}`, {method:'DELETE'}); setEditing(null); await load(); navigate('assets'); setMessage(t('asset.deleted')); }
     catch (error) { setMessage((error as Error).message); }
   };
-  const signOut = () => { void api('auth/logout',{method:'POST'}).catch(() => {}).finally(resetPrivate); };
+  const signOut = () => {
+    setMessage('');
+    resetPrivate();
+    history.replaceState({}, '', '/');
+    setRoute({ view:'assets', id:'' });
+    void api('auth/logout', { method:'POST' }).catch(() => setMessage(t('logout.failed')));
+  };
   const guideButton = (className: string) => <button className={`${className}${guideSeen ? '' : ' pulse'}`} onClick={() => setGuide(true)} aria-label={t('guide.hint')}><Icon name="help" size={20}/><span>{t('guide.btn')}</span></button>;
 
   if (loading) return <main className="center"><p className="muted">{t('loading')}</p></main>;
-  if (!user) return <main className="center login-bg"><div className="login-lang"><ThemeToggle/><LangSwitch/></div><div className="login-wrap">
-    <div className="login-brand"><span className="logo"><Icon name="archive" size={28}/></span><strong>Qural-Zhabdyq Center</strong><span className="chip off">{t('brand.sub')}</span></div>
-    <form className="panel login" onSubmit={signIn}><h1>{t('login.title')}</h1><p className="muted">{t('login.lead')}</p>
-      {message && <p role="alert" className="error"><Icon name="warning" size={18}/><span>{message}</span></p>}
-      <label>{t('login.email')}<input type="email" name="email" required autoComplete="username" placeholder="name@univ.edu.kz" /></label>
-      <label>{t('login.password')}<input type="password" name="password" required autoComplete="current-password" /></label>
-      <button className="primary wide">{t('login.submit')}</button></form>
-    <p className="login-foot">{t('login.foot')}</p></div></main>;
+  if (!user) return <Login onSignedIn={acceptSignIn} externalError={message}/>;
 
   const working = assets.filter(item => item.status === 'Жұмыс істейді').length;
   const repair = assets.filter(item => item.status === 'Жөндеу қажет').length;
@@ -222,11 +236,14 @@ export function App() {
   const shown = checks.filter(item => { const day = toIso(new Date(item.checkedAt)); return (!from || day >= from) && (!to || day <= to); });
   const nameOf = (id: string) => assets.find(item => item.id === id)?.name;
   const admin = user.role === 'admin';
+  const canCheck = user.role !== 'employee';
   const tabs: { view: View; label: string; icon: string; current: boolean }[] = [
+    ...(!admin ? [{ view:'workspace' as View, label:t('nav.workspace'), icon:'archive', current: route.view === 'workspace' }] : []),
     { view:'assets', label:t('nav.assets'), icon:'archive', current: route.view === 'assets' || route.view === 'passport' },
     { view:'scanner', label:t('nav.scanner'), icon:'scan', current: route.view === 'scanner' },
     { view:'journal', label:t('nav.journal'), icon:'journal', current: route.view === 'journal' },
-    ...(admin ? [{ view:'admin' as View, label:t('nav.admin'), icon:'shield', current: route.view === 'admin' }] : [])
+    { view:'planning', label:t('nav.planning'), icon:'calendar', current: route.view === 'planning' },
+    ...(admin ? [{ view:'admin' as View, label:t('nav.admin'), icon:'shield', current: route.view === 'admin' }, { view:'accounts' as View, label:t('nav.accounts'), icon:'user', current: route.view === 'accounts' }] : [])
   ];
   const equipment = (asset: Asset) => [
     { icon:'cpu', name:t('part.system'), model: asset.cpu, serial: asset.systemSerial },
@@ -254,10 +271,11 @@ export function App() {
         <div className="side-foot">
           {guideButton('guide-btn wide-guide')}
           <div className="lang-row"><LangSwitch/><ThemeToggle/></div>
-          <div className="profile"><span className="avatar" aria-hidden="true">{initials(user.name) || <Icon name="user" size={18}/>}</span><div className="account"><strong title={user.email}>{user.name}</strong><small>{admin ? t('role.admin') : t('role.teacher')}</small></div><button className="ghost icon logout" onClick={signOut} aria-label={t('logout')} title={t('logout')}><Icon name="logout" size={20}/></button></div>
+          <div className="profile"><span className="avatar" aria-hidden="true">{initials(user.name) || <Icon name="user" size={18}/>}</span><div className="account"><strong title={user.email}>{user.name}</strong><small>{t('role.' + user.role)}</small></div><button className="ghost icon logout" onClick={signOut} aria-label={t('logout')} title={t('logout')}><Icon name="logout" size={20}/></button></div>
         </div>
       </aside>
       <main className="content">{message && <p role="status" className="message"><Icon name="check" size={18}/><span>{message}</span></p>}
+      {route.view === 'workspace' && user.role !== 'admin' && <Workspace role={user.role} name={user.name} assets={assets} plans={plans} onOpenPassport={id => navigate('passport', id)} onOpenScanner={() => navigate('scanner')} onOpenPlanning={() => navigate('planning')} onOpenJournal={() => navigate('journal')}/>}
       {route.view === 'assets' && <section className="page"><div className="heading"><div><span className="eyebrow">{t('assets.total', { n: assets.length })}</span><h1>{t('assets.title')}</h1></div><div className="head-actions">{admin && <button className="secondary desktop-only" onClick={() => openEditor('new')}><Icon name="plus" size={18}/>{t('assets.add')}</button>}<button className="primary desktop-only" onClick={() => navigate('scanner')}><Icon name="scan" size={18}/>{t('assets.quickScan')}</button></div></div>
         <div className="kpis"><Kpi label={t('kpi.active')} value={working} hint={`/ ${percent(working)}%`} tone="ok" icon="check" percent={percent(working)}/><Kpi label={t('kpi.repair')} value={repair} hint={t('unit.units')} tone="warn" icon="wrench" percent={percent(repair)}/><Kpi label={t('kpi.unchecked')} value={unchecked} hint={t('unit.items')} tone="bad" icon="clock" percent={percent(unchecked)}/><Kpi label={t('kpi.retired')} value={retired} hint={t('unit.act')} tone="off" icon="ban" percent={percent(retired)}/></div>
         <div className="panel toolbar"><div className="filters"><label className="search"><span className="sr">{t('search.aria')}</span><Icon name="search"/><input value={search} onChange={event => setSearch(event.target.value)} type="search" placeholder={t('search.ph')} aria-label={t('search.aria')}/></label><button className="secondary mobile-only" ref={opener} onClick={() => setDrawer(true)}><Icon name="filter" size={18}/>{t('filters')}{activeFilters > 0 && <span className="count">{activeFilters}</span>}</button></div><div className="desktop-only">{chipFilters}</div></div>
@@ -267,21 +285,23 @@ export function App() {
       </section>}
       {route.view === 'scanner' && <Scanner origins={origins} open={id => navigate('passport',id)}/>}
       {route.view === 'journal' && <section className="page"><div className="heading"><div><span className="eyebrow">{t('journal.total', { n: shown.length })}</span><h1>{t('journal.title')}</h1></div></div><div className="panel date-filter" role="group" aria-label={t('journal.period')}><DatePicker label={t('cal.from')} value={from} max={to || undefined} onChange={setFrom}/><DatePicker label={t('cal.to')} value={to} min={from || undefined} onChange={setTo}/>{(from || to) && <button className="ghost" onClick={() => { setFrom(''); setTo(''); }}>{t('clear')}</button>}</div><div className="cards journal">{shown.map(item => <article className="panel check-card" key={item.id}><div className="check-top"><span className="date"><Icon name="journal" size={16}/>{date(item.checkedAt)}</span><Chip value={item.result}/></div><strong>{nameOf(item.assetId) || item.assetId}</strong><span className="mono">#{item.assetId}</span><div className="inspector"><span className="avatar sm">{initials(item.inspector)}</span><span>{t('journal.by')} <b>{item.inspector}</b></span></div>{item.note && <p className="note">«{item.note}»</p>}<button className="link" onClick={() => navigate('passport',item.assetId)}>{t('journal.view')} <Icon name="chevron" size={16}/></button></article>)}</div>{!shown.length && <div className="empty panel"><Icon name="journal" size={28}/><p>{checks.length ? t('journal.noMatch') : t('journal.empty')}</p></div>}</section>}
+      {route.view === 'planning' && <Planning admin={admin} assets={assets} onOpenPassport={id => navigate('passport', id)}/>}
       {route.view === 'passport' && <section className="page passport"><button className="ghost back" onClick={() => navigate('assets')}><Icon name="back" size={18}/>{t('passport.back')}</button>{passport?.asset.id === route.id ? <><div className="panel passport-head"><div><div className="head-line"><span className="mono">#{passport.asset.id}</span><span className="chip off">{t('passport.tag')}</span></div><h1>{passport.asset.name}</h1><p className="muted">{roomLabel(passport.asset)}</p></div><div className="head-side"><Chip value={passport.asset.status}/>{admin && <button className="secondary" onClick={() => openEditor(passport.asset)}><Icon name="edit" size={18}/>{t('passport.edit')}</button>}</div></div>
         <div className="detail-grid"><div className="stack">{parts.length > 0 && <section className="panel"><h2>{t('passport.parts')}</h2><ul className="parts">{parts.map(part => <li key={part.name}><span className="part-icon"><Icon name={part.icon}/></span><div><strong>{part.name}</strong><span>{part.model || '—'}</span></div><code>{part.serial ? `S/N: ${part.serial}` : '—'}</code></li>)}</ul></section>}
           <section className="panel"><h2>{t('passport.reg')}</h2><dl>{(['id','room','building','inventoryNo','status','notes'] as (keyof Asset)[]).map(key => <div key={key}><dt>{t('f.' + key)}</dt><dd className={key === 'id' || key === 'inventoryNo' ? 'mono' : undefined}>{key === 'status' ? value(passport.asset.status) : passport.asset[key] || '—'}</dd></div>)}</dl></section></div>
           <div className="stack"><section className="panel qr-card"><img className="qr" src={`/api/assets/${encodeURIComponent(passport.asset.id)}/qr.png`} alt={t('passport.qrAlt')} /><div><strong>{t('passport.qr')}</strong><p className="muted">{t('passport.qrSub')}</p><span className="mono">{passport.asset.id}</span></div></section>
-            <section className="panel check-form"><h2>{t('check.title')}</h2><div className="field"><span>{t('check.result')}</span><Select label={t('check.result')} value={result} options={results.map(item => ({ value: item, label: value(item) }))} onChange={next => {setResult(next); submission.current=crypto.randomUUID();}}/></div><label>{t('check.note')}<textarea value={note} onChange={event => {setNote(event.target.value); submission.current=crypto.randomUUID();}} maxLength={500} placeholder={t('check.notePh')}/></label><button className="primary wide" onClick={() => setConfirmCheck(true)}><Icon name="check" size={18}/>{t('check.review')}</button></section>
+            {canCheck && <section className="panel check-form"><h2>{t('check.title')}</h2><div className="field"><span>{t('check.result')}</span><Select label={t('check.result')} value={result} options={results.map(item => ({ value: item, label: value(item) }))} onChange={next => {setResult(next); submission.current=crypto.randomUUID();}}/></div><label>{t('check.note')}<textarea value={note} onChange={event => {setNote(event.target.value); submission.current=crypto.randomUUID();}} maxLength={500} placeholder={t('check.notePh')}/></label><button className="primary wide" onClick={() => setConfirmCheck(true)}><Icon name="check" size={18}/>{t('check.review')}</button></section>}
             <section className="panel"><h2>{t('check.history')}</h2>{passport.checks.length ? <ol className="timeline">{passport.checks.map(item => <li key={item.id}><div className="tl-top"><strong>{value(item.result)}</strong><span className="muted">{date(item.checkedAt)}</span></div><span className="muted">{t('journal.by')} {item.inspector}</span>{item.note && <p>{item.note}</p>}</li>)}</ol> : <p className="muted">{t('check.noHistory')}</p>}</section></div></div>
         </> : <p className="muted">{t('passport.loading')}</p>}</section>}
+      {route.view === 'accounts' && admin && <Accounts currentUserId={user.id}/>}
       {route.view === 'admin' && admin && <section className="page"><div className="heading"><div><span className="eyebrow dark">{t('admin.mode')}</span><h1>{t('admin.title')}</h1><p className="muted">{t('admin.lead')}</p></div></div>
         <div className="kpis"><Kpi label={t('kpi.total')} value={assets.length} hint={t('unit.units')} tone="info" icon="archive"/><Kpi label={t('kpi.active')} value={working} hint={`/ ${percent(working)}%`} tone="ok" icon="check" percent={percent(working)}/><Kpi label={t('kpi.attention')} value={repair + unchecked} hint={t('unit.units')} tone="bad" icon="warning"/><Kpi label={t('kpi.records')} value={checks.length} hint={t('unit.checks')} tone="info" icon="journal"/></div>
-        <section className="panel"><div className="admin-bar"><h2>{t('admin.list')}</h2><div className="head-actions"><button className="secondary" onClick={() => void downloadExcel().catch(error => setMessage(error.message))}><Icon name="download" size={18}/>{t('admin.csv')}</button><button className="primary" onClick={() => openEditor('new')}><Icon name="plus" size={18}/>{t('admin.addNew')}</button></div></div>
+        <section className="panel"><div className="admin-bar"><h2>{t('admin.list')}</h2><div className="head-actions"><button className="secondary" onClick={() => navigate('accounts')}><Icon name="user" size={18}/>{t('nav.accounts')}</button><button className="secondary" onClick={() => void downloadExcel().catch(error => setMessage(error.message))}><Icon name="download" size={18}/>{t('admin.csv')}</button><button className="primary" onClick={() => openEditor('new')}><Icon name="plus" size={18}/>{t('admin.addNew')}</button></div></div>
           <div className="admin-mobile-cards">{assets.map(item => <button className="asset-card" key={item.id} onClick={() => navigate('passport',item.id)}><span className="card-body"><span className="card-top"><span className="mono">{item.id}</span><Chip value={item.status}/></span><strong>{item.name}</strong><span className="meta"><span>{roomLabel(item)}</span><span><Icon name="clock" size={14}/> {t('checkedOn', { d: date(lastChecks.get(item.id)) })}</span></span></span><span className="card-go"><Icon name="chevron"/></span></button>)}</div>
           <div className="table-wrap"><table><thead><tr><th>{t('admin.colCode')}</th><th>{t('f.name')}</th><th>{t('f.room')}</th><th>{t('admin.colLast')}</th><th>{t('admin.colStatus')}</th><th><span className="sr">{t('admin.colAction')}</span></th></tr></thead><tbody>{assets.map(item => <tr key={item.id}><td className="mono">#{item.id}</td><td><strong>{item.name}</strong></td><td>№ {item.room}{item.building ? <small>{item.building}</small> : null}</td><td>{date(lastChecks.get(item.id))}</td><td><Chip value={item.status}/></td><td><button className="ghost" onClick={() => navigate('passport',item.id)}>{t('admin.passport')} <Icon name="chevron" size={16}/></button></td></tr>)}</tbody></table></div>
           {!assets.length && <p className="muted pad">{t('admin.none')}</p>}</section></section>}
       </main></div>
-    <nav className="bottom-nav" aria-label={t('nav.main')}><button aria-current={route.view === 'assets' || route.view === 'passport' ? 'page':undefined} onClick={() => navigate('assets')}><Icon name="archive" size={24}/><span>{t('nav.assetsShort')}</span></button><button className="fab" aria-current={route.view === 'scanner' ? 'page':undefined} onClick={() => navigate('scanner')}><span className="fab-icon"><Icon name="scan" size={28}/></span><span>{t('nav.scanner')}</span></button><button aria-current={route.view === 'journal' ? 'page':undefined} onClick={() => navigate('journal')}><Icon name="journal" size={24}/><span>{t('nav.journal')}</span></button>{admin && <button className="admin-nav" aria-current={route.view === 'admin' ? 'page':undefined} onClick={() => navigate('admin')}><Icon name="shield" size={24}/><span>{t('nav.adminShort')}</span></button>}</nav>
+    <nav className="bottom-nav" aria-label={t('nav.main')}>{!admin && <button aria-current={route.view === 'workspace' ? 'page':undefined} onClick={() => navigate('workspace')}><Icon name="archive" size={24}/><span>{t('nav.workspaceShort')}</span></button>}<button aria-current={route.view === 'assets' || route.view === 'passport' ? 'page':undefined} onClick={() => navigate('assets')}><Icon name="archive" size={24}/><span>{t('nav.assetsShort')}</span></button><button className="fab" aria-current={route.view === 'scanner' ? 'page':undefined} onClick={() => navigate('scanner')}><span className="fab-icon"><Icon name="scan" size={28}/></span><span>{t('nav.scanner')}</span></button><button aria-current={route.view === 'journal' ? 'page':undefined} onClick={() => navigate('journal')}><Icon name="journal" size={24}/><span>{t('nav.journal')}</span></button><button aria-current={route.view === 'planning' ? 'page':undefined} onClick={() => navigate('planning')}><Icon name="calendar" size={24}/><span>{t('nav.planningShort')}</span></button>{admin && <button className="admin-nav" aria-current={route.view === 'admin' ? 'page':undefined} onClick={() => navigate('admin')}><Icon name="shield" size={24}/><span>{t('nav.adminShort')}</span></button>}</nav>
     <Presence show={drawer}>{() => <div className="drawer-backdrop" onMouseDown={event => {if (event.target === event.currentTarget) closeDrawer();}}><section className="drawer" role="dialog" aria-modal="true" aria-label={t('filters')}><div className="drawer-handle" onTouchStart={event => {drawerStart.current=event.touches[0].clientY;}} onTouchEnd={event => {if (drawerStart.current !== null && event.changedTouches[0].clientY - drawerStart.current > 65) closeDrawer(); drawerStart.current=null;}}><span/></div><div className="heading sheet-head"><h2><Icon name="filter" size={22}/>{t('filters')}</h2><button className="ghost icon" onClick={closeDrawer} aria-label={t('close')}><Icon name="close"/></button></div>{chipFilters}<div className="actions two"><button className="secondary" onClick={() => { setRoom(''); setStatus(''); }}>{t('clear')}</button><button className="primary" onClick={closeDrawer}>{t('apply')}</button></div></section></div>}</Presence>
     <Presence show={confirmCheck && !!passport}>{() => passport && <div className="modal-backdrop"><section className="modal sheet" role="dialog" aria-modal="true" aria-label={t('confirm.title')}><div className="drawer-handle"><span/></div><div className="heading sheet-head"><div className="sheet-title"><span className="part-icon"><Icon name="shield"/></span><div><h2>{t('confirm.title')}</h2><p className="muted">{t('confirm.sub')}</p></div></div></div>
       <dl className="summary"><div><dt>{t('confirm.code')}</dt><dd className="mono">#{passport.asset.id}</dd></div><div><dt>{t('confirm.name')}</dt><dd>{passport.asset.name}</dd></div><div><dt>{t('confirm.place')}</dt><dd>{t('room', { n: passport.asset.room })}</dd></div><div><dt>{t('confirm.result')}</dt><dd><Chip value={result}/></dd></div></dl><p className="quote"><span className="muted">{t('confirm.note')}</span> {note ? `«${note}»` : '—'}</p>

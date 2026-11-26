@@ -21,3 +21,9 @@ SQL
 if [ "$(psql -At -h "$HOST" -U postgres -d "$DB" -c "select count(*) from information_schema.columns where table_schema='campusasset' and table_name='inspections' and column_name='submission_id'")" = "0" ]; then
   psql -v ON_ERROR_STOP=1 -h "$HOST" -U postgres -d "$DB" -f /migrations/202611260001_audit_idempotency.sql
 fi
+if [ "$(psql -At -h "$HOST" -U postgres -d "$DB" -c "select count(*) from information_schema.tables where table_schema='campusasset' and table_name='inspection_plans'")" = "0" ]; then
+  psql -v ON_ERROR_STOP=1 -h "$HOST" -U postgres -d "$DB" -f /migrations/202611270001_inspection_plans.sql
+fi
+if [ "$(psql -At -h "$HOST" -U postgres -d "$DB" -c "select count(*) from pg_constraint where conname='audit_events_action_check' and pg_get_constraintdef(oid) like '%account.password_reset%'")" = "0" ]; then
+  psql -v ON_ERROR_STOP=1 -h "$HOST" -U postgres -d "$DB" -f /migrations/202611270002_account_audit.sql
+fi

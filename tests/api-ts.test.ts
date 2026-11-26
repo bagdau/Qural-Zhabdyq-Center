@@ -15,7 +15,7 @@ test('TypeScript API denies guests and teacher mutations, including revoked role
   await once(auth,'listening');
   t.after(() => new Promise<void>(resolve => auth.close(() => resolve())));
   Object.assign(process.env, { SUPABASE_URL:`http://127.0.0.1:${(auth.address() as {port:number}).port}`, SUPABASE_PUBLISHABLE_KEY:'test', ALLOW_LOCAL_AUTH_HTTP:'1', PUBLIC_APP_ORIGIN:'https://assets.example.edu', LOCAL_WEB_ORIGIN:'http://127.0.0.1:8080', SECURE_COOKIES:'0' });
-  const api = http.createServer(makeHandler({} as pg.Pool)).listen(0,'127.0.0.1');
+  const api = http.createServer(makeHandler({query: async () => ({rows:[]})} as unknown as pg.Pool)).listen(0,'127.0.0.1');
   await once(api,'listening');
   t.after(() => new Promise<void>(resolve => api.close(() => resolve())));
   const root = `http://127.0.0.1:${(api.address() as {port:number}).port}`;
@@ -29,7 +29,7 @@ test('TypeScript API denies guests and teacher mutations, including revoked role
   assert.equal((await request('/api/auth/logout',{method:'POST',headers:{Origin:'http://localhost:8080','X-CampusAsset-Request':'1'}})).status,403);
   assert.equal((await request('/api/auth/logout',{method:'POST',headers:{Origin:'https://pilot.example.edu','X-CampusAsset-Request':'1'}})).status,200);
   process.env.LOCAL_WEB_ORIGIN = 'http://127.0.0.1:8080';
-  for (const path of ['/api/assets','/api/checks','/api/assets/PC-001','/api/assets/PC-001/qr.png','/api/assets/PC-001/qr.svg','/api/export.csv']) {
+  for (const path of ['/api/assets','/api/checks','/api/plans','/api/assets/PC-001','/api/assets/PC-001/qr.png','/api/assets/PC-001/qr.svg','/api/export.csv']) {
     const response = await request(path);
     assert.equal(response.status,401,path);
     assert.match(response.headers.get('cache-control') || '',/no-store/);
@@ -40,6 +40,10 @@ test('TypeScript API denies guests and teacher mutations, including revoked role
     assert.equal((await request(path,{method,headers:{Cookie:cookie,Origin:'http://127.0.0.1:8080','X-CampusAsset-Request':'1'}})).status,403);
   }
   assert.equal((await request('/api/export.csv',{headers:{Cookie:cookie}})).status,403);
+  assert.deepEqual(await (await request('/api/plans',{headers:{Cookie:cookie}})).json(),{plans:[]});
+  for (const [path,method] of [['/api/plans','POST'],['/api/plans/550e8400-e29b-41d4-a716-446655440000','PATCH'],['/api/plans/550e8400-e29b-41d4-a716-446655440000','DELETE']]) {
+    assert.equal((await request(path,{method,headers:{Cookie:cookie,Origin:'http://127.0.0.1:8080','X-CampusAsset-Request':'1'}})).status,403);
+  }
   teacherRole = undefined;
   assert.equal((await request('/api/assets/PC-001',{headers:{Cookie:cookie}})).status,401);
 });

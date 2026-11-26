@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type pg from 'pg';
-import { authenticate, publicOrigin, refresh, signIn, signOut } from './auth.js';
+import { authenticate, finishPasswordRecovery, publicOrigin, refresh, requestPasswordRecovery, signIn, signOut, verifyPasswordRecovery } from './auth.js';
+import { createAccount, inviteAccount, listAccounts, updateAccount } from './auth-admin.js';
 import { makeStore } from './store.js';
 import { HttpError, record, User } from './types.js';
 import { ID_REGEX } from './validation.js';
@@ -43,6 +44,12 @@ function guardMutation(req: IncomingMessage): void {
 }
 export function makeHandler(pool: pg.Pool) {
   const store = makeStore(pool);
+  const auditAccount = async (actor: User, action: string, accountId: string, fields: string[] = []) => {
+    try {
+      await pool.query('insert into campusasset.audit_events (actor_id,actor_email,action,asset_id,details) values ($1,$2,$3,$4,$5::jsonb)',
+        [actor.id,actor.email,action,null,JSON.stringify({ accountId, fields:fields.filter(field => ['email','name','role','password'].includes(field)) })]);
+    } catch { console.warn('Qural-Zhabdyq account audit write failed after Auth update.'); }
+  };
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     res.setHeader('Cache-Control','private, no-store');
     res.setHeader('X-Content-Type-Options','nosniff');
@@ -56,9 +63,44 @@ export function makeHandler(pool: pg.Pool) {
       if (method === 'POST' && pathname === '/api/auth/login') return json(res,200,{user:await signIn(res,await bodyJson(req))});
       if (method === 'POST' && pathname === '/api/auth/refresh') return json(res,200,{user:await refresh(req,res)});
       if (method === 'POST' && pathname === '/api/auth/logout') { await signOut(req,res); return json(res,200,{ok:true}); }
+      if (method === 'POST' && pathname === '/api/auth/recovery/request') { await requestPasswordRecovery(await bodyJson(req)); return json(res,200,{ok:true}); }
+      if (method === 'POST' && pathname === '/api/auth/recovery/verify') { await verifyPasswordRecovery(res,await bodyJson(req)); return json(res,200,{ok:true}); }
+      if (method === 'POST' && pathname === '/api/auth/recovery/password') return json(res,200,{user:await finishPasswordRecovery(req,res,await bodyJson(req))});
       const user = await authenticate(req);
       if (method === 'GET' && pathname === '/api/auth/session') return json(res,200,{user});
+      if (method === 'GET' && pathname === '/api/admin/users/backup') {
+        requireAdmin(user);
+        const users = await listAccounts();
+        await pool.query('insert into campusasset.audit_events (actor_id,actor_email,action,asset_id) values ($1,$2,$3,$4)', [user.id,user.email,'account.export',null]);
+        res.writeHead(200,{ 'Content-Type':'application/json; charset=utf-8', 'Content-Disposition':'attachment; filename="qural-zhabdyq-users.json"' }).end(JSON.stringify({ exportedAt:new Date().toISOString(), users }));
+        return;
+      }
+      if (pathname === '/api/admin/users') {
+        requireAdmin(user);
+        if (method === 'GET') return json(res,200,{users:await listAccounts()});
+        if (method === 'POST') { const account = await createAccount(await bodyJson(req)); await auditAccount(user,'account.create',account.id,['email','name','role','password']); return json(res,201,{user:account}); }
+      }
+      if (pathname === '/api/admin/users/invite' && method === 'POST') { requireAdmin(user); const account = await inviteAccount(await bodyJson(req)); await auditAccount(user,'account.invite',account.id,['email','name','role']); return json(res,201,{user:account}); }
+      const accountPath = /^\/api\/admin\/users\/([0-9a-f-]{36})$/i.exec(pathname);
+      if (accountPath && method === 'PATCH') {
+        requireAdmin(user);
+        const change = await bodyJson(req);
+        const account = await updateAccount(accountPath[1]!,change);
+        await auditAccount(user,change.role === null ? 'account.revoke' : 'account.update',account.id,Object.keys(change));
+        if ('password' in change) await auditAccount(user,'account.password_reset',account.id,['password']);
+        return json(res,200,{user:account});
+      }
       if (method === 'GET' && pathname === '/api/qr-origins') return json(res,200,{origins:[publicOrigin()]});
+      if (pathname === '/api/plans') {
+        if (method === 'GET') return json(res,200,{plans:await store.plans()});
+        if (method === 'POST') { requireAdmin(user); const plan = await store.createPlan(await bodyJson(req)); if (!plan) throw new HttpError(404,notFound); return json(res,201,{plan}); }
+      }
+      const planPath = /^\/api\/plans\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.exec(pathname);
+      if (planPath) {
+        requireAdmin(user);
+        if (method === 'PATCH') { const plan = await store.updatePlan(planPath[1]!,await bodyJson(req)); if (!plan) throw new HttpError(404,'Тапсырма табылмады.'); return json(res,200,{plan}); }
+        if (method === 'DELETE') { if (!await store.cancelPlan(planPath[1]!)) throw new HttpError(404,'Тапсырма табылмады.'); return json(res,200,{ok:true}); }
+      }
       if (method === 'GET' && pathname === '/api/export.csv') { requireAdmin(user); return sendCsv(res,await store.exportFor(user)); }
       if (method === 'GET' && pathname === '/api/export.xlsx') {
         requireAdmin(user);
@@ -86,7 +128,7 @@ export function makeHandler(pool: pg.Pool) {
         res.writeHead(200,{ 'Content-Type':format === 'svg' ? 'image/svg+xml; charset=utf-8':'image/png', 'Content-Disposition':`inline; filename="${id}.${format}"` }).end(image);
         return;
       }
-      if (operation === 'check' && method === 'POST') { const check = await store.addCheck(id,await bodyJson(req),user); if (!check) throw new HttpError(404,notFound); return json(res,201,{check}); }
+      if (operation === 'check' && method === 'POST') { if (user.role === 'employee') throw new HttpError(403,'Тексеруді тіркеуге рұқсат жоқ.'); const check = await store.addCheck(id,await bodyJson(req),user); if (!check) throw new HttpError(404,notFound); return json(res,201,{check}); }
       if (!operation && method === 'GET') { const passport = await store.passport(id); if (!passport) throw new HttpError(404,notFound); return json(res,200,passport); }
       if (!operation && method === 'PUT') { requireAdmin(user); const asset = await store.update(id,await bodyJson(req),user); if (!asset) throw new HttpError(404,notFound); return json(res,200,{asset}); }
       if (!operation && method === 'DELETE') { requireAdmin(user); if (!await store.remove(id,user)) throw new HttpError(404,notFound); return json(res,200,{ok:true}); }

@@ -7,6 +7,7 @@ type Session = { user: SupabaseUser; access_token: string; refresh_token: string
 const secure = process.env.SECURE_COOKIES !== '0';
 const accessName = secure ? '__Host-campusasset-access' : 'campusasset-access';
 const refreshName = secure ? '__Secure-campusasset-refresh' : 'campusasset-refresh';
+const recoveryName = secure ? '__Secure-campusasset-recovery' : 'campusasset-recovery';
 
 export function publicOrigin(value = process.env.PUBLIC_APP_ORIGIN): string {
   if (!value) throw new Error('PUBLIC_APP_ORIGIN is required.');
@@ -36,7 +37,7 @@ async function call(endpoint: string, options: { access?: string; body?: unknown
 }
 function identity(user: SupabaseUser): User {
   const role = user?.app_metadata?.campusasset_role;
-  if (!user?.id || !user.email || (role !== 'admin' && role !== 'teacher')) throw new HttpError(403, 'Бұл тіркелгіге жүйеге кіру рұқсаты берілмеген.');
+  if (!user?.id || !user.email || (role !== 'admin' && role !== 'teacher' && role !== 'employee' && role !== 'specialist')) throw new HttpError(403, 'Бұл тіркелгіге жүйеге кіру рұқсаты берілмеген.');
   const name = user.app_metadata?.campusasset_name;
   return { id: user.id, email: user.email, role, name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 100) : user.email.slice(0, 100) };
 }
@@ -72,4 +73,36 @@ export async function signOut(req: IncomingMessage, res: ServerResponse): Promis
   writeCookies(res); let access = cookie(req, accessName);
   if (!access) { const token = cookie(req, refreshName); if (token) { const response = await call('token?grant_type=refresh_token', { body: { refresh_token: token } }); if (response.ok) access = (await response.json() as Session).access_token; } }
   if (access) await call('logout?scope=local', { access, method: 'POST' });
+}
+
+export async function requestPasswordRecovery(body: Record<string, unknown>): Promise<void> {
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw new HttpError(400, 'Электрондық пошта дұрыс емес.');
+  const response = await call('recover', { body: { email } });
+  if (!response.ok && response.status !== 400 && response.status !== 404) throw new HttpError(503, 'Хат жіберу қызметі уақытша қолжетімсіз.');
+}
+
+export async function verifyPasswordRecovery(res: ServerResponse, body: Record<string, unknown>): Promise<void> {
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const token = typeof body.code === 'string' ? body.code.trim() : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6,8}$/.test(token)) throw new HttpError(400, 'Пошта немесе код дұрыс емес.');
+  const response = await call('verify', { body: { email, token, type: 'recovery' } });
+  if (!response.ok) throw new HttpError(400, 'Код жарамсыз немесе мерзімі аяқталған.');
+  const session = await response.json() as Session;
+  if (!session.access_token || session.user?.email?.toLowerCase() !== email) throw new HttpError(400, 'Код жарамсыз немесе мерзімі аяқталған.');
+  res.setHeader('Set-Cookie', `${recoveryName}=${session.access_token}; Path=/api/auth/recovery/password; Max-Age=600; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`);
+}
+
+export async function finishPasswordRecovery(req: IncomingMessage, res: ServerResponse, body: Record<string, unknown>): Promise<User> {
+  const password = body.password;
+  if (typeof password !== 'string' || password.length < 8 || password.length > 128) throw new HttpError(400, 'Құпиясөз кемінде 8 таңбадан тұруы керек.');
+  const access = cookie(req, recoveryName);
+  if (!access) throw new HttpError(401, 'Қалпына келтіру кодын қайта енгізіңіз.');
+  const response = await call('user', { method: 'PUT', access, body: { password } });
+  if (!response.ok) throw new HttpError(401, 'Қалпына келтіру мерзімі аяқталды.');
+  const data = await response.json() as SupabaseUser;
+  const user = await signIn(res, { email: data.email, password });
+  const active = res.getHeader('Set-Cookie');
+  res.setHeader('Set-Cookie', [...(Array.isArray(active) ? active : active ? [String(active)] : []), `${recoveryName}=; Path=/api/auth/recovery/password; Max-Age=0; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`]);
+  return user;
 }

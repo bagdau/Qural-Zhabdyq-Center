@@ -1,4 +1,4 @@
-export type Role = 'teacher' | 'admin';
+export type Role = 'teacher' | 'employee' | 'specialist' | 'admin';
 export type User = { id: string; email: string; name: string; role: Role };
 export type Asset = { id: string; name: string; room: string; building: string; inventoryNo: string; status: string; notes: string; cpu: string; systemSerial: string; monitor: string; monitorSerial: string; keyboard: string; keyboardSerial: string; mouse: string; mouseSerial: string; createdAt: string; updatedAt: string };
 export type Check = { id: string; assetId: string; inspector: string; result: string; note: string; checkedAt: string };

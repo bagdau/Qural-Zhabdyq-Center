@@ -20,3 +20,21 @@ export function validateCheck(body: Record<string, unknown>): { result: string; 
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(submissionId)) throw new HttpError(400, 'Жіберу идентификаторы дұрыс емес.');
   return { result, note: text(body.note, 500), submissionId };
 }
+export function validatePlan(body: Record<string, unknown>, create: boolean): { assetId?: string; title?: string; dueDate?: string } {
+  const result: { assetId?: string; title?: string; dueDate?: string } = {};
+  if (create || Object.hasOwn(body, 'assetId')) {
+    if (typeof body.assetId !== 'string' || !ID_REGEX.test(body.assetId)) throw new HttpError(400, 'Жабдық коды дұрыс емес.');
+    result.assetId = body.assetId;
+  }
+  if (create || Object.hasOwn(body, 'title')) {
+    if (typeof body.title !== 'string' || body.title.trim().length < 3 || body.title.trim().length > 120) throw new HttpError(400, 'Тапсырма атауын енгізіңіз (3–120 таңба).');
+    result.title = body.title.trim();
+  }
+  if (create || Object.hasOwn(body, 'dueDate')) {
+    if (typeof body.dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.dueDate) || !Number.isFinite(Date.parse(body.dueDate)) || new Date(body.dueDate).toISOString().slice(0, 10) !== body.dueDate) throw new HttpError(400, 'Тексеру күнін дұрыс енгізіңіз.');
+    result.dueDate = body.dueDate;
+  }
+  if (!create && !Object.hasOwn(body, 'title') && !Object.hasOwn(body, 'dueDate')) throw new HttpError(400, 'Өзгеретін өрісті енгізіңіз.');
+  if (!create && Object.hasOwn(body, 'assetId')) throw new HttpError(400, 'Тапсырма жабдығын өзгертуге болмайды.');
+  return result;
+}
