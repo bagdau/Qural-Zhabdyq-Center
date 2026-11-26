@@ -28,7 +28,17 @@ function guardMutation(req: IncomingMessage): void {
   if (['GET','HEAD','OPTIONS'].includes(req.method || '')) return;
   if (req.headers['x-campusasset-request'] !== '1') throw new HttpError(403,'Сұрау рұқсат етілген қолданбадан жіберілуі керек.');
   const expected = process.env.LOCAL_WEB_ORIGIN || publicOrigin();
-  if ((req.headers.origin && req.headers.origin !== expected) || (!req.headers.origin && req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) throw new HttpError(403,'Сұрау көзі рұқсат етілмеген.');
+  const allowed = new Set([expected]);
+  const local = new URL(expected);
+  if (local.protocol === 'http:' && local.hostname === 'localhost') {
+    allowed.add(`http://127.0.0.1${local.port ? ':' + local.port : ''}`);
+  } else if (local.protocol === 'http:' && local.hostname === '127.0.0.1') {
+    allowed.add(`http://localhost${local.port ? ':' + local.port : ''}`);
+  }
+  if ((req.headers.origin && !allowed.has(req.headers.origin)) ||
+      (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) {
+    throw new HttpError(403,'Сұрау көзі рұқсат етілмеген.');
+  }
 }
 export function makeHandler(pool: pg.Pool) {
   const store = makeStore(pool);

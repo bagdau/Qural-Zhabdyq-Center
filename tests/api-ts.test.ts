@@ -20,6 +20,15 @@ test('TypeScript API denies guests and teacher mutations, including revoked role
   t.after(() => new Promise<void>(resolve => api.close(() => resolve())));
   const root = `http://127.0.0.1:${(api.address() as {port:number}).port}`;
   const request = (path:string, options:RequestInit = {}) => fetch(root+path,options);
+  for (const origin of ['http://127.0.0.1:8080','http://localhost:8080']) {
+    assert.equal((await request('/api/auth/logout',{method:'POST',headers:{Origin:origin,'X-CampusAsset-Request':'1'}})).status,200,origin);
+  }
+  assert.equal((await request('/api/auth/logout',{method:'POST',headers:{Origin:'https://evil.example','X-CampusAsset-Request':'1'}})).status,403);
+  assert.equal((await request('/api/auth/logout',{method:'POST',headers:{Origin:'http://localhost:8080','Sec-Fetch-Site':'cross-site','X-CampusAsset-Request':'1'}})).status,403);
+  process.env.LOCAL_WEB_ORIGIN = 'https://pilot.example.edu';
+  assert.equal((await request('/api/auth/logout',{method:'POST',headers:{Origin:'http://localhost:8080','X-CampusAsset-Request':'1'}})).status,403);
+  assert.equal((await request('/api/auth/logout',{method:'POST',headers:{Origin:'https://pilot.example.edu','X-CampusAsset-Request':'1'}})).status,200);
+  process.env.LOCAL_WEB_ORIGIN = 'http://127.0.0.1:8080';
   for (const path of ['/api/assets','/api/checks','/api/assets/PC-001','/api/assets/PC-001/qr.png','/api/assets/PC-001/qr.svg','/api/export.csv']) {
     const response = await request(path);
     assert.equal(response.status,401,path);
