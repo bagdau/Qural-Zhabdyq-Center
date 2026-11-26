@@ -4,6 +4,7 @@ import { authenticate, publicOrigin, refresh, signIn, signOut } from './auth.js'
 import { makeStore } from './store.js';
 import { HttpError, record, User } from './types.js';
 import { ID_REGEX } from './validation.js';
+import { makeXlsx } from './export-xlsx.js';
 
 const qrCode = require('qrcode') as { toString: (value: string, options: object) => Promise<string>; toBuffer: (value: string, options: object) => Promise<Buffer> };
 const notFound = 'Компьютер табылмады.';
@@ -59,6 +60,16 @@ export function makeHandler(pool: pg.Pool) {
       if (method === 'GET' && pathname === '/api/auth/session') return json(res,200,{user});
       if (method === 'GET' && pathname === '/api/qr-origins') return json(res,200,{origins:[publicOrigin()]});
       if (method === 'GET' && pathname === '/api/export.csv') { requireAdmin(user); return sendCsv(res,await store.exportFor(user)); }
+      if (method === 'GET' && pathname === '/api/export.xlsx') {
+        requireAdmin(user);
+        const data = await makeXlsx(await store.exportFor(user));
+        res.writeHead(200, {
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'Content-Disposition': 'attachment; filename="qural-zhabdyq-center.xlsx"',
+          'Content-Length': data.length
+        }).end(data);
+        return;
+      }
       if (pathname === '/api/assets') {
         if (method === 'GET') return json(res,200,{assets:await store.list()});
         if (method === 'POST') { requireAdmin(user); return json(res,201,{asset:await store.create(await bodyJson(req),user)}); }
