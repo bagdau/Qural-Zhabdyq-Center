@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, downloadCsv, type Asset, type Check, type User } from './api';
 import { Scanner } from './Scanner';
+import { langs, useI18n } from './i18n';
 
 type View = 'assets' | 'scanner' | 'journal' | 'passport' | 'admin';
 const assetFields: (keyof Asset)[] = ['id','name','room','building','inventoryNo','status','notes','cpu','systemSerial','monitor','monitorSerial','keyboard','keyboardSerial','mouse','mouseSerial'];
-const labels: Record<string,string> = { id:'Код', name:'Атауы', room:'Кабинет', building:'Корпус', inventoryNo:'Түгендеу нөмірі', status:'Жағдайы', notes:'Ескерту', cpu:'Процессор', systemSerial:'Жүйелік блоктың сериялық нөмірі', monitor:'Монитор', monitorSerial:'Монитордың сериялық нөмірі', keyboard:'Пернетақта', keyboardSerial:'Пернетақтаның сериялық нөмірі', mouse:'Тінтуір', mouseSerial:'Тінтуірдің сериялық нөмірі' };
 const results = ['Сәйкес','Ақау анықталды','Құрылғы жетіспейді'];
 const statuses = ['Жұмыс істейді','Жөндеу қажет','Қолданыста емес'];
-const date = (value?: string) => value ? new Intl.DateTimeFormat('kk-KZ', { dateStyle:'short', timeStyle:'short' }).format(new Date(value)) : '—';
+const guideSeenKey = 'qz-guide-seen';
 const initialView = (): { view: View; id: string } => {
   const match = /^\/computer\/([A-Za-z0-9-]{3,40})\/?$/.exec(location.pathname);
   if (match) return { view:'passport', id:match[1].toUpperCase() };
@@ -23,19 +23,44 @@ const iconPaths: Record<string,string> = {
   edit:'M14 5l5 5|M4 20l5-1L21 7l-4-4L5 15z', monitor:'M3 5h18v12H3z|M12 17v4|M8 21h8', keyboard:'M2 6h20v12H2z|M6 10h1|M10 10h1|M14 10h1|M18 10h1|M7 14h10',
   mouse:'M6 9a6 6 0 0 1 12 0v6a6 6 0 0 1-12 0z|M12 6v4', cpu:'M7 7h10v10H7z|M9 3v4|M15 3v4|M9 17v4|M15 17v4|M3 9h4|M3 15h4|M17 9h4|M17 15h4',
   check:'M5 12l4 4 10-10', warning:'M12 4l9 16H3z|M12 10v4|M12 17h.01', logout:'M9 4H5v16h4|M16 8l4 4-4 4|M20 12H9', user:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M4 21a8 8 0 0 1 16 0',
-  clock:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M12 7v5l3 2', wrench:'M14 6a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9z', ban:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M6 6l12 12'
+  clock:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M12 7v5l3 2', wrench:'M14 6a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9z', ban:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M6 6l12 12',
+  help:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M9.5 9.2a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1 1-1.1 1.8|M12 17h.01'
 };
 function Icon({ name, size = 20 }: { name: string; size?: number }) {
   return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{iconPaths[name].split('|').map(d => <path key={d} d={d}/>)}</svg>;
 }
 const statusTone = (value: string) => value === 'Жұмыс істейді' || value === 'Сәйкес' ? 'ok' : value === 'Жөндеу қажет' || value === 'Ақау анықталды' ? 'warn' : value === 'Қолданыста емес' || value === 'Құрылғы жетіспейді' ? 'bad' : 'off';
-const Chip = ({ value }: { value: string }) => <span className={`chip ${statusTone(value)}`}>{value}</span>;
+function Chip({ value }: { value: string }) { const i18n = useI18n(); return <span className={`chip ${statusTone(value)}`}>{i18n.value(value)}</span>; }
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
 function Kpi({ label, value, hint, tone, icon, percent }: { label: string; value: number; hint: string; tone: string; icon: string; percent?: number }) {
   return <article className={`kpi ${tone}`}><div className="kpi-top"><span>{label}</span><span className="kpi-icon"><Icon name={icon} size={18}/></span></div><strong>{value}<small>{hint}</small></strong>{percent !== undefined && <div className="bar"><i style={{width:`${percent}%`}}/></div>}</article>;
 }
+function LangSwitch() {
+  const { lang, setLang, t } = useI18n();
+  return <div className="lang" role="group" aria-label={t('language')}>{langs.map(item => <button key={item.code} aria-pressed={lang === item.code} onClick={() => setLang(item.code)}>{item.label}</button>)}</div>;
+}
+function Guide({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
+  const [step, setStep] = useState(0);
+  const steps = [['search','s1'],['scan','s2'],['archive','s3'],['check','s4'],['journal','s5']];
+  const [icon, key] = steps[step];
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}><section className="modal sheet guide" role="dialog" aria-modal="true" aria-label={t('guide.title')}>
+    <div className="drawer-handle"><span/></div>
+    <div className="heading sheet-head"><h2><Icon name="help" size={22}/>{t('guide.title')}</h2><button className="ghost icon" onClick={onClose} aria-label={t('close')}><Icon name="close"/></button></div>
+    <p className="eyebrow-label guide-step">{t('guide.step', { n: step + 1, m: steps.length })}</p>
+    <div className="guide-body"><span className="guide-icon"><Icon name={icon} size={36}/></span><h3>{t(`guide.${key}.t`)}</h3><p>{t(`guide.${key}.d`)}</p></div>
+    <div className="dots" aria-hidden="true">{steps.map((_, index) => <i key={index} className={index === step ? 'on' : ''}/>)}</div>
+    <div className="actions two"><button className="secondary" onClick={() => setStep(step - 1)} disabled={step === 0}>{t('guide.prev')}</button>{step < steps.length - 1 ? <button className="primary" onClick={() => setStep(step + 1)}>{t('guide.next')}</button> : <button className="primary" onClick={onClose}>{t('guide.done')}</button>}</div>
+  </section></div>;
+}
 
 export function App() {
+  const { t, value, date, lang } = useI18n();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [route, setRoute] = useState(initialView);
@@ -48,6 +73,8 @@ export function App() {
   const [room, setRoom] = useState('');
   const [status, setStatus] = useState('');
   const [drawer, setDrawer] = useState(false);
+  const [guide, setGuide] = useState(false);
+  const [guideSeen, setGuideSeen] = useState(() => localStorage.getItem(guideSeenKey) === '1');
   const opener = useRef<HTMLButtonElement>(null);
   const drawerStart = useRef<number | null>(null);
   const listScroll = useRef(0);
@@ -60,7 +87,8 @@ export function App() {
   const [editing, setEditing] = useState<Asset | 'new' | null>(null);
   const [assetDraft, setAssetDraft] = useState<Record<string,string>>({});
 
-  const resetPrivate = () => { setUser(null); setAssets([]); setChecks([]); setPassport(null); setOrigins([]); setConfirmCheck(false); };
+  const resetPrivate = () => { setUser(null); setAssets([]); setChecks([]); setPassport(null); setOrigins([]); setConfirmCheck(false); setGuide(false); };
+  const closeGuide = () => { setGuide(false); setGuideSeen(true); localStorage.setItem(guideSeenKey, '1'); };
   const load = async () => {
     const [inventory, journal, qr] = await Promise.all([
       api<{assets:Asset[]}>('assets'), api<{checks:Check[]}>('checks'), api<{origins:string[]}>('qr-origins')
@@ -83,6 +111,7 @@ export function App() {
     window.addEventListener('campusasset:access-lost', resetPrivate);
     return () => { window.removeEventListener('popstate', pop); window.removeEventListener('campusasset:access-lost', resetPrivate); };
   }, []);
+  useEffect(() => { if (user && localStorage.getItem(guideSeenKey) !== '1') setGuide(true); }, [user]);
   useEffect(() => {
     if (!user || route.view !== 'passport' || !route.id) return;
     let live = true;
@@ -106,7 +135,7 @@ export function App() {
     return () => document.removeEventListener('keydown', key);
   }, [drawer]);
   const rooms = useMemo(() => [...new Set(assets.map(item => item.room))].sort((a,b) => a.localeCompare(b,'kk',{numeric:true})), [assets]);
-  const visible = assets.filter(item => (!room || item.room === room) && (!status || item.status === status) && (!search || [item.id, item.name, item.inventoryNo].some(value => (value || '').toLowerCase().includes(search.trim().toLowerCase()))));
+  const visible = assets.filter(item => (!room || item.room === room) && (!status || item.status === status) && (!search || [item.id, item.name, item.inventoryNo].some(field => (field || '').toLowerCase().includes(search.trim().toLowerCase()))));
   const lastChecks = useMemo(() => {
     const dates = new Map<string,string>();
     for (const item of checks) if (!dates.has(item.assetId)) dates.set(item.assetId,item.checkedAt);
@@ -127,8 +156,8 @@ export function App() {
       setPassport(previous => previous ? {...previous, checks:[check,...previous.checks.filter(item => item.id !== check.id)]} : previous);
       setChecks(previous => [check,...previous.filter(item => item.id !== check.id)]);
       setNote(''); setResult(results[0]); setConfirmCheck(false); submission.current = crypto.randomUUID();
-      setMessage('Тексеру журналға жазылды.');
-    } catch (error) { setCheckError(`Тексеру әлі жазылғаны расталмады: ${(error as Error).message} Қайта жіберуге болады.`); }
+      setMessage(t('check.saved'));
+    } catch (error) { setCheckError(t('check.fail', { e: (error as Error).message })); }
     finally { setSending(false); }
   };
   const saveAsset = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -136,23 +165,27 @@ export function App() {
     const id = editing === 'new' ? '' : editing.id;
     try {
       await api(`assets${id ? '/' + encodeURIComponent(id) : ''}`, {method:id ? 'PUT':'POST', body:JSON.stringify(assetDraft)});
-      setEditing(null); await load(); setMessage('Жабдық сақталды.');
+      setEditing(null); await load(); setMessage(t('asset.saved'));
     } catch (error) { setMessage((error as Error).message); }
   };
   const deleteAsset = async () => {
-    if (!editing || editing === 'new' || !confirm(`${editing.id} жабдығын өшіруді растаңыз.`)) return;
-    try { await api(`assets/${encodeURIComponent(editing.id)}`, {method:'DELETE'}); setEditing(null); await load(); navigate('assets'); setMessage('Жабдық тізімнен өшірілді.'); }
+    if (!editing || editing === 'new' || !confirm(t('asset.confirmDelete', { id: editing.id }))) return;
+    try { await api(`assets/${encodeURIComponent(editing.id)}`, {method:'DELETE'}); setEditing(null); await load(); navigate('assets'); setMessage(t('asset.deleted')); }
     catch (error) { setMessage((error as Error).message); }
   };
-  if (loading) return <main className="center"><p className="muted">Жүктелуде…</p></main>;
-  if (!user) return <main className="center login-bg"><div className="login-wrap">
-    <div className="login-brand"><span className="logo"><Icon name="archive" size={28}/></span><strong>Qural-Zhabdyq Center</strong><span className="chip off">Университет қоры</span></div>
-    <form className="panel login" onSubmit={signIn}><h1>Жүйеге кіру</h1><p className="muted">Университет жабдықтарын есепке алу жүйесі. Паспорттар мен журналды ашу үшін тіркелгіңізбен кіріңіз.</p>
+  const signOut = () => { void api('auth/logout',{method:'POST'}).catch(() => {}).finally(resetPrivate); };
+  const guideButton = (className: string) => <button className={`${className}${guideSeen ? '' : ' pulse'}`} onClick={() => setGuide(true)} aria-label={t('guide.hint')}><Icon name="help" size={20}/><span>{t('guide.btn')}</span></button>;
+
+  if (loading) return <main className="center"><p className="muted">{t('loading')}</p></main>;
+  if (!user) return <main className="center login-bg"><div className="login-lang"><LangSwitch/></div><div className="login-wrap">
+    <div className="login-brand"><span className="logo"><Icon name="archive" size={28}/></span><strong>Qural-Zhabdyq Center</strong><span className="chip off">{t('brand.sub')}</span></div>
+    <form className="panel login" onSubmit={signIn}><h1>{t('login.title')}</h1><p className="muted">{t('login.lead')}</p>
       {message && <p role="alert" className="error"><Icon name="warning" size={18}/><span>{message}</span></p>}
-      <label>Электрондық пошта<input type="email" name="email" required autoComplete="username" placeholder="name@univ.edu.kz" /></label>
-      <label>Құпиясөз<input type="password" name="password" required autoComplete="current-password" /></label>
-      <button className="primary wide">Жүйеге кіру</button></form>
-    <p className="login-foot">Университеттің ресми жабдықтарды есепке алу жүйесі</p></div></main>;
+      <label>{t('login.email')}<input type="email" name="email" required autoComplete="username" placeholder="name@univ.edu.kz" /></label>
+      <label>{t('login.password')}<input type="password" name="password" required autoComplete="current-password" /></label>
+      <button className="primary wide">{t('login.submit')}</button></form>
+    <p className="login-foot">{t('login.foot')}</p></div></main>;
+
   const working = assets.filter(item => item.status === 'Жұмыс істейді').length;
   const repair = assets.filter(item => item.status === 'Жөндеу қажет').length;
   const retired = assets.filter(item => item.status === 'Қолданыста емес').length;
@@ -162,57 +195,69 @@ export function App() {
   const nameOf = (id: string) => assets.find(item => item.id === id)?.name;
   const admin = user.role === 'admin';
   const tabs: { view: View; label: string; icon: string; current: boolean }[] = [
-    { view:'assets', label:'Жабдықтар тізімі', icon:'archive', current: route.view === 'assets' || route.view === 'passport' },
-    { view:'scanner', label:'Сканерлеу', icon:'scan', current: route.view === 'scanner' },
-    { view:'journal', label:'Тексеру журналы', icon:'journal', current: route.view === 'journal' },
-    ...(admin ? [{ view:'admin' as View, label:'Әкімшілік панель', icon:'shield', current: route.view === 'admin' }] : [])
+    { view:'assets', label:t('nav.assets'), icon:'archive', current: route.view === 'assets' || route.view === 'passport' },
+    { view:'scanner', label:t('nav.scanner'), icon:'scan', current: route.view === 'scanner' },
+    { view:'journal', label:t('nav.journal'), icon:'journal', current: route.view === 'journal' },
+    ...(admin ? [{ view:'admin' as View, label:t('nav.admin'), icon:'shield', current: route.view === 'admin' }] : [])
   ];
   const equipment = (asset: Asset) => [
-    { icon:'cpu', name:'Жүйелік блок', model: asset.cpu, serial: asset.systemSerial },
-    { icon:'monitor', name:'Монитор', model: asset.monitor, serial: asset.monitorSerial },
-    { icon:'keyboard', name:'Пернетақта', model: asset.keyboard, serial: asset.keyboardSerial },
-    { icon:'mouse', name:'Тінтуір', model: asset.mouse, serial: asset.mouseSerial }
-  ];
+    { icon:'cpu', name:t('part.system'), model: asset.cpu, serial: asset.systemSerial },
+    { icon:'monitor', name:t('part.monitor'), model: asset.monitor, serial: asset.monitorSerial },
+    { icon:'keyboard', name:t('part.keyboard'), model: asset.keyboard, serial: asset.keyboardSerial },
+    { icon:'mouse', name:t('part.mouse'), model: asset.mouse, serial: asset.mouseSerial }
+  ].filter(part => part.model || part.serial);
   const openEditor = (asset: Asset | 'new') => { setEditing(asset); setAssetDraft(asset === 'new' ? { status: statuses[0] } : { ...asset }); };
+  const roomLabel = (asset: Asset) => `${t('room', { n: asset.room })}${asset.building ? ` · ${asset.building}` : ''}`;
   const chipFilters = <>
-    <p className="eyebrow-label">Кабинеттер</p>
-    <div className="chip-row"><button className="fchip" aria-pressed={!room} onClick={() => setRoom('')}>Барлығы <span>{assets.length}</span></button>{rooms.map(value => <button key={value} className="fchip" aria-pressed={room === value} onClick={() => setRoom(value)}>№ {value} <span>{assets.filter(item => item.room === value).length}</span></button>)}</div>
-    <p className="eyebrow-label">Жағдайы бойынша</p>
-    <div className="chip-row"><button className="fchip" aria-pressed={!status} onClick={() => setStatus('')}>Барлық жағдай</button>{statuses.map(value => <button key={value} className="fchip" aria-pressed={status === value} onClick={() => setStatus(value)}><i className={`dot ${statusTone(value)}`}/>{value}</button>)}</div>
+    <p className="eyebrow-label">{t('filters.rooms')}</p>
+    <div className="chip-row"><button className="fchip" aria-pressed={!room} onClick={() => setRoom('')}>{t('filters.all')} <span>{assets.length}</span></button>{rooms.map(item => <button key={item} className="fchip" aria-pressed={room === item} onClick={() => setRoom(item)}>№ {item} <span>{assets.filter(asset => asset.room === item).length}</span></button>)}</div>
+    <p className="eyebrow-label">{t('filters.status')}</p>
+    <div className="chip-row"><button className="fchip" aria-pressed={!status} onClick={() => setStatus('')}>{t('filters.allStatus')}</button>{statuses.map(item => <button key={item} className="fchip" aria-pressed={status === item} onClick={() => setStatus(item)}><i className={`dot ${statusTone(item)}`}/>{value(item)}</button>)}</div>
   </>;
-  return <div className="shell">
-    <header className="top"><div className="brand-block"><span className="logo"><Icon name="archive" size={22}/></span><div><strong className="brand">Qural-Zhabdyq Center</strong><small>Университет қоры</small></div></div>
-      <div className="account-block"><span className="avatar" aria-hidden="true">{initials(user.name) || <Icon name="user" size={18}/>}</span><div className="account"><strong>{user.name}</strong><small>{admin ? 'Әкімші' : 'Оқытушы'}</small></div><button className="ghost logout" onClick={() => { void api('auth/logout',{method:'POST'}).catch(() => {}).finally(resetPrivate); }}><Icon name="logout" size={18}/><span>Шығу</span></button></div></header>
+  const parts = passport ? equipment(passport.asset) : [];
+  return <div className="shell" lang={lang}>
+    <header className="top"><div className="brand-block"><span className="logo"><Icon name="archive" size={22}/></span><strong className="brand">Qural-Zhabdyq Center</strong></div>
+      <div className="top-tools">{guideButton('guide-btn')}<LangSwitch/><button className="ghost icon logout" onClick={signOut} aria-label={t('logout')}><Icon name="logout" size={20}/></button></div></header>
     <div className="body">
-      <aside className="sidebar" aria-label="Негізгі мәзір"><p className="eyebrow-label">Инвентаризация</p><nav>{tabs.map(tab => <button key={tab.view} className="side-link" aria-current={tab.current ? 'page' : undefined} onClick={() => navigate(tab.view)}><Icon name={tab.icon}/><span>{tab.label}</span>{tab.view === 'admin' && <em>ADMIN</em>}</button>)}</nav><div className="tip"><strong>Жедел QR сканер</strong>Жабдықты бірден тексеру үшін камераны бағыттаңыз.</div></aside>
+      <aside className="sidebar" aria-label={t('nav.main')}>
+        <div className="brand-block side-brand"><span className="logo"><Icon name="archive" size={22}/></span><div><strong className="brand">Qural-Zhabdyq Center</strong><small>{t('brand.sub')}</small></div></div>
+        <p className="eyebrow-label">{t('nav.inventory')}</p>
+        <nav>{tabs.map(tab => <button key={tab.view} className="side-link" aria-current={tab.current ? 'page' : undefined} onClick={() => navigate(tab.view)}><Icon name={tab.icon}/><span>{tab.label}</span>{tab.view === 'admin' && <em>ADMIN</em>}</button>)}</nav>
+        <div className="side-foot">
+          {guideButton('guide-btn wide-guide')}
+          <LangSwitch/>
+          <div className="profile"><span className="avatar" aria-hidden="true">{initials(user.name) || <Icon name="user" size={18}/>}</span><div className="account"><strong title={user.email}>{user.name}</strong><small>{admin ? t('role.admin') : t('role.teacher')}</small></div><button className="ghost icon logout" onClick={signOut} aria-label={t('logout')} title={t('logout')}><Icon name="logout" size={20}/></button></div>
+        </div>
+      </aside>
       <main className="content">{message && <p role="status" className="message"><Icon name="check" size={18}/><span>{message}</span></p>}
-      {route.view === 'assets' && <section className="page"><div className="heading"><div><span className="eyebrow">Жалпы: {assets.length} жабдық тіркелген</span><h1>Жабдықтар каталогы және жылдам инспекция</h1></div><div className="head-actions">{admin && <button className="secondary desktop-only" onClick={() => openEditor('new')}><Icon name="plus" size={18}/>Жабдық қосу</button>}<button className="primary desktop-only" onClick={() => navigate('scanner')}><Icon name="scan" size={18}/>Жылдам QR сканер</button></div></div>
-        <div className="kpis"><Kpi label="Белсенді қорда" value={working} hint={`/ ${percent(working)}%`} tone="ok" icon="check" percent={percent(working)}/><Kpi label="Жөндеуде / сервисте" value={repair} hint="бірлік" tone="warn" icon="wrench" percent={percent(repair)}/><Kpi label="Тексерілмеген" value={unchecked} hint="жабдық" tone="bad" icon="clock" percent={percent(unchecked)}/><Kpi label="Есептен шығарылған" value={retired} hint="актімен" tone="off" icon="ban" percent={percent(retired)}/></div>
-        <div className="panel toolbar"><div className="filters"><label className="search"><span className="sr">Іздеу</span><Icon name="search"/><input value={search} onChange={event => setSearch(event.target.value)} type="search" placeholder="Түгендеу №, атауы немесе кодты іздеу…" aria-label="Жабдықты іздеу"/></label><button className="secondary mobile-only" ref={opener} onClick={() => setDrawer(true)}><Icon name="filter" size={18}/>Сүзгілер{activeFilters > 0 && <span className="count">{activeFilters}</span>}</button></div><div className="desktop-only">{chipFilters}</div></div>
-        <p className="muted result-line">{visible.length} / {assets.length} жабдық</p>
-        <div className="cards">{visible.map(item => <button className="asset-card" key={item.id} onClick={() => navigate('passport',item.id)}><span className="card-icon"><Icon name="monitor" size={22}/></span><span className="card-body"><span className="card-top"><span className="mono">{item.id}</span><Chip value={item.status}/></span><strong>{item.name}</strong><span className="meta"><span>№ {item.room} кабинет{item.building ? ` · ${item.building}` : ''}</span><span><Icon name="clock" size={14}/> Тексерілді: {date(lastChecks.get(item.id))}</span></span></span><span className="card-go"><Icon name="chevron"/></span></button>)}</div>
-        {!visible.length && <div className="empty panel"><Icon name="search" size={28}/><p>Жабдық табылмады.</p></div>}
+      {route.view === 'assets' && <section className="page"><div className="heading"><div><span className="eyebrow">{t('assets.total', { n: assets.length })}</span><h1>{t('assets.title')}</h1></div><div className="head-actions">{admin && <button className="secondary desktop-only" onClick={() => openEditor('new')}><Icon name="plus" size={18}/>{t('assets.add')}</button>}<button className="primary desktop-only" onClick={() => navigate('scanner')}><Icon name="scan" size={18}/>{t('assets.quickScan')}</button></div></div>
+        <div className="kpis"><Kpi label={t('kpi.active')} value={working} hint={`/ ${percent(working)}%`} tone="ok" icon="check" percent={percent(working)}/><Kpi label={t('kpi.repair')} value={repair} hint={t('unit.units')} tone="warn" icon="wrench" percent={percent(repair)}/><Kpi label={t('kpi.unchecked')} value={unchecked} hint={t('unit.items')} tone="bad" icon="clock" percent={percent(unchecked)}/><Kpi label={t('kpi.retired')} value={retired} hint={t('unit.act')} tone="off" icon="ban" percent={percent(retired)}/></div>
+        <div className="panel toolbar"><div className="filters"><label className="search"><span className="sr">{t('search.aria')}</span><Icon name="search"/><input value={search} onChange={event => setSearch(event.target.value)} type="search" placeholder={t('search.ph')} aria-label={t('search.aria')}/></label><button className="secondary mobile-only" ref={opener} onClick={() => setDrawer(true)}><Icon name="filter" size={18}/>{t('filters')}{activeFilters > 0 && <span className="count">{activeFilters}</span>}</button></div><div className="desktop-only">{chipFilters}</div></div>
+        <p className="muted result-line">{t('result.line', { a: visible.length, b: assets.length })}</p>
+        <div className="cards">{visible.map(item => <button className="asset-card" key={item.id} onClick={() => navigate('passport',item.id)}><span className="card-icon"><Icon name="monitor" size={22}/></span><span className="card-body"><span className="card-top"><span className="mono">{item.id}</span><Chip value={item.status}/></span><strong>{item.name}</strong><span className="meta"><span>{roomLabel(item)}</span><span><Icon name="clock" size={14}/> {t('checkedOn', { d: date(lastChecks.get(item.id)) })}</span></span></span><span className="card-go"><Icon name="chevron"/></span></button>)}</div>
+        {!visible.length && <div className="empty panel"><Icon name="search" size={28}/><p>{t('notFound')}</p></div>}
       </section>}
       {route.view === 'scanner' && <Scanner origins={origins} open={id => navigate('passport',id)}/>}
-      {route.view === 'journal' && <section className="page"><div className="heading"><div><span className="eyebrow">Барлығы: {checks.length} жазба</span><h1>Тексеру журналы</h1></div></div><div className="cards journal">{checks.map(item => <article className="panel check-card" key={item.id}><div className="check-top"><span className="date"><Icon name="journal" size={16}/>{date(item.checkedAt)}</span><Chip value={item.result}/></div><strong>{nameOf(item.assetId) || item.assetId}</strong><span className="mono">#{item.assetId}</span><div className="inspector"><span className="avatar sm">{initials(item.inspector)}</span><span>Тексерген: <b>{item.inspector}</b></span></div>{item.note && <p className="note">«{item.note}»</p>}<button className="link" onClick={() => navigate('passport',item.assetId)}>Паспортты көру <Icon name="chevron" size={16}/></button></article>)}</div>{!checks.length && <div className="empty panel"><Icon name="journal" size={28}/><p>Тексерулер жоқ.</p></div>}</section>}
-      {route.view === 'passport' && <section className="page passport"><button className="ghost back" onClick={() => navigate('assets')}><Icon name="back" size={18}/>Жабдықтарға қайту</button>{passport?.asset.id === route.id ? <><div className="panel passport-head"><div><div className="head-line"><span className="mono">#{passport.asset.id}</span><span className="chip off">Электронды паспорт</span></div><h1>{passport.asset.name}</h1><p className="muted">№ {passport.asset.room} кабинет{passport.asset.building ? ` · ${passport.asset.building}` : ''}</p></div><div className="head-side"><Chip value={passport.asset.status}/>{admin && <button className="secondary" onClick={() => openEditor(passport.asset)}><Icon name="edit" size={18}/>Өңдеу</button>}</div></div>
-        <div className="detail-grid"><div className="stack">{equipment(passport.asset).some(part => part.model || part.serial) && <section className="panel"><h2>Жабдық құрамы және сериялық нөмірлер</h2><ul className="parts">{equipment(passport.asset).filter(part => part.model || part.serial).map(part => <li key={part.name}><span className="part-icon"><Icon name={part.icon}/></span><div><strong>{part.name}</strong><span>{part.model || '—'}</span></div><code>{part.serial ? `S/N: ${part.serial}` : '—'}</code></li>)}</ul></section>}
-          <section className="panel"><h2>Тіркеу мәліметтері</h2><dl>{(['id','room','building','inventoryNo','status','notes'] as (keyof Asset)[]).map(key => <div key={key}><dt>{labels[key]}</dt><dd className={key === 'id' || key === 'inventoryNo' ? 'mono' : undefined}>{passport.asset[key] || '—'}</dd></div>)}</dl></section></div>
-          <div className="stack"><section className="panel qr-card"><img className="qr" src={`/api/assets/${encodeURIComponent(passport.asset.id)}/qr.png`} alt="Паспорттың QR-коды" /><div><strong>QR жапсырмасы</strong><p className="muted">Корпустағы физикалық стикер</p><span className="mono">{passport.asset.id}</span></div></section>
-            <section className="panel check-form"><h2>Тексеруді тіркеу</h2><label>Нәтиже<select value={result} onChange={event => {setResult(event.target.value); submission.current=crypto.randomUUID();}}>{results.map(value => <option key={value}>{value}</option>)}</select></label><label>Ескерту<textarea value={note} onChange={event => {setNote(event.target.value); submission.current=crypto.randomUUID();}} maxLength={500} placeholder="Жабдық күйі туралы қысқаша жазба…"/></label><button className="primary wide" onClick={() => setConfirmCheck(true)}><Icon name="check" size={18}/>Тексеруді қарау</button></section>
-            <section className="panel"><h2>Тексеру тарихы</h2>{passport.checks.length ? <ol className="timeline">{passport.checks.map(item => <li key={item.id}><div className="tl-top"><strong>{item.result}</strong><span className="muted">{date(item.checkedAt)}</span></div><span className="muted">Тексерген: {item.inspector}</span>{item.note && <p>{item.note}</p>}</li>)}</ol> : <p className="muted">Бұл жабдық әлі тексерілмеген.</p>}</section></div></div>
-        </> : <p className="muted">Паспорт жүктелуде…</p>}</section>}
-      {route.view === 'admin' && admin && <section className="page"><div className="heading"><div><span className="eyebrow dark">Әкімшілік режим</span><h1>Жабдықтарды басқару және деректер аудиті</h1><p className="muted">Университеттің материалдық базасын бақылау, жабдықтарды қосу және есепті CSV файлға жүктеу панелі.</p></div></div>
-        <div className="kpis"><Kpi label="Жалпы қор" value={assets.length} hint="бірлік" tone="info" icon="archive"/><Kpi label="Белсенді" value={working} hint={`/ ${percent(working)}%`} tone="ok" icon="check" percent={percent(working)}/><Kpi label="Назар аударуды қажет етеді" value={repair + unchecked} hint="бірлік" tone="bad" icon="warning"/><Kpi label="Журнал жазбалары" value={checks.length} hint="тексеру" tone="info" icon="journal"/></div>
-        <section className="panel"><div className="admin-bar"><h2>Жабдықтар тізімі</h2><div className="head-actions"><button className="secondary" onClick={() => void downloadCsv().catch(error => setMessage(error.message))}><Icon name="download" size={18}/>CSV жүктеу (Экспорт)</button><button className="primary" onClick={() => openEditor('new')}><Icon name="plus" size={18}/>Жаңа жабдық қосу</button></div></div>
-          <div className="table-wrap"><table><thead><tr><th>Инвентарьлық код</th><th>Атауы</th><th>Кабинет</th><th>Соңғы тексеру</th><th>Мәртебе</th><th><span className="sr">Әрекет</span></th></tr></thead><tbody>{assets.map(item => <tr key={item.id}><td className="mono">#{item.id}</td><td><strong>{item.name}</strong></td><td>№ {item.room}{item.building ? <small>{item.building}</small> : null}</td><td>{date(lastChecks.get(item.id))}</td><td><Chip value={item.status}/></td><td><button className="ghost" onClick={() => navigate('passport',item.id)}>Паспорт <Icon name="chevron" size={16}/></button></td></tr>)}</tbody></table></div>
-          {!assets.length && <p className="muted pad">Жабдық тіркелмеген.</p>}</section></section>}
+      {route.view === 'journal' && <section className="page"><div className="heading"><div><span className="eyebrow">{t('journal.total', { n: checks.length })}</span><h1>{t('journal.title')}</h1></div></div><div className="cards journal">{checks.map(item => <article className="panel check-card" key={item.id}><div className="check-top"><span className="date"><Icon name="journal" size={16}/>{date(item.checkedAt)}</span><Chip value={item.result}/></div><strong>{nameOf(item.assetId) || item.assetId}</strong><span className="mono">#{item.assetId}</span><div className="inspector"><span className="avatar sm">{initials(item.inspector)}</span><span>{t('journal.by')} <b>{item.inspector}</b></span></div>{item.note && <p className="note">«{item.note}»</p>}<button className="link" onClick={() => navigate('passport',item.assetId)}>{t('journal.view')} <Icon name="chevron" size={16}/></button></article>)}</div>{!checks.length && <div className="empty panel"><Icon name="journal" size={28}/><p>{t('journal.empty')}</p></div>}</section>}
+      {route.view === 'passport' && <section className="page passport"><button className="ghost back" onClick={() => navigate('assets')}><Icon name="back" size={18}/>{t('passport.back')}</button>{passport?.asset.id === route.id ? <><div className="panel passport-head"><div><div className="head-line"><span className="mono">#{passport.asset.id}</span><span className="chip off">{t('passport.tag')}</span></div><h1>{passport.asset.name}</h1><p className="muted">{roomLabel(passport.asset)}</p></div><div className="head-side"><Chip value={passport.asset.status}/>{admin && <button className="secondary" onClick={() => openEditor(passport.asset)}><Icon name="edit" size={18}/>{t('passport.edit')}</button>}</div></div>
+        <div className="detail-grid"><div className="stack">{parts.length > 0 && <section className="panel"><h2>{t('passport.parts')}</h2><ul className="parts">{parts.map(part => <li key={part.name}><span className="part-icon"><Icon name={part.icon}/></span><div><strong>{part.name}</strong><span>{part.model || '—'}</span></div><code>{part.serial ? `S/N: ${part.serial}` : '—'}</code></li>)}</ul></section>}
+          <section className="panel"><h2>{t('passport.reg')}</h2><dl>{(['id','room','building','inventoryNo','status','notes'] as (keyof Asset)[]).map(key => <div key={key}><dt>{t('f.' + key)}</dt><dd className={key === 'id' || key === 'inventoryNo' ? 'mono' : undefined}>{key === 'status' ? value(passport.asset.status) : passport.asset[key] || '—'}</dd></div>)}</dl></section></div>
+          <div className="stack"><section className="panel qr-card"><img className="qr" src={`/api/assets/${encodeURIComponent(passport.asset.id)}/qr.png`} alt={t('passport.qrAlt')} /><div><strong>{t('passport.qr')}</strong><p className="muted">{t('passport.qrSub')}</p><span className="mono">{passport.asset.id}</span></div></section>
+            <section className="panel check-form"><h2>{t('check.title')}</h2><label>{t('check.result')}<select value={result} onChange={event => {setResult(event.target.value); submission.current=crypto.randomUUID();}}>{results.map(item => <option key={item} value={item}>{value(item)}</option>)}</select></label><label>{t('check.note')}<textarea value={note} onChange={event => {setNote(event.target.value); submission.current=crypto.randomUUID();}} maxLength={500} placeholder={t('check.notePh')}/></label><button className="primary wide" onClick={() => setConfirmCheck(true)}><Icon name="check" size={18}/>{t('check.review')}</button></section>
+            <section className="panel"><h2>{t('check.history')}</h2>{passport.checks.length ? <ol className="timeline">{passport.checks.map(item => <li key={item.id}><div className="tl-top"><strong>{value(item.result)}</strong><span className="muted">{date(item.checkedAt)}</span></div><span className="muted">{t('journal.by')} {item.inspector}</span>{item.note && <p>{item.note}</p>}</li>)}</ol> : <p className="muted">{t('check.noHistory')}</p>}</section></div></div>
+        </> : <p className="muted">{t('passport.loading')}</p>}</section>}
+      {route.view === 'admin' && admin && <section className="page"><div className="heading"><div><span className="eyebrow dark">{t('admin.mode')}</span><h1>{t('admin.title')}</h1><p className="muted">{t('admin.lead')}</p></div></div>
+        <div className="kpis"><Kpi label={t('kpi.total')} value={assets.length} hint={t('unit.units')} tone="info" icon="archive"/><Kpi label={t('kpi.active')} value={working} hint={`/ ${percent(working)}%`} tone="ok" icon="check" percent={percent(working)}/><Kpi label={t('kpi.attention')} value={repair + unchecked} hint={t('unit.units')} tone="bad" icon="warning"/><Kpi label={t('kpi.records')} value={checks.length} hint={t('unit.checks')} tone="info" icon="journal"/></div>
+        <section className="panel"><div className="admin-bar"><h2>{t('admin.list')}</h2><div className="head-actions"><button className="secondary" onClick={() => void downloadCsv().catch(error => setMessage(error.message))}><Icon name="download" size={18}/>{t('admin.csv')}</button><button className="primary" onClick={() => openEditor('new')}><Icon name="plus" size={18}/>{t('admin.addNew')}</button></div></div>
+          <div className="table-wrap"><table><thead><tr><th>{t('admin.colCode')}</th><th>{t('f.name')}</th><th>{t('f.room')}</th><th>{t('admin.colLast')}</th><th>{t('admin.colStatus')}</th><th><span className="sr">{t('admin.colAction')}</span></th></tr></thead><tbody>{assets.map(item => <tr key={item.id}><td className="mono">#{item.id}</td><td><strong>{item.name}</strong></td><td>№ {item.room}{item.building ? <small>{item.building}</small> : null}</td><td>{date(lastChecks.get(item.id))}</td><td><Chip value={item.status}/></td><td><button className="ghost" onClick={() => navigate('passport',item.id)}>{t('admin.passport')} <Icon name="chevron" size={16}/></button></td></tr>)}</tbody></table></div>
+          {!assets.length && <p className="muted pad">{t('admin.none')}</p>}</section></section>}
       </main></div>
-    <nav className="bottom-nav" aria-label="Негізгі навигация"><button aria-current={route.view === 'assets' || route.view === 'passport' ? 'page':undefined} onClick={() => navigate('assets')}><Icon name="archive" size={24}/><span>Жабдықтар</span></button><button className="fab" aria-current={route.view === 'scanner' ? 'page':undefined} onClick={() => navigate('scanner')}><span className="fab-icon"><Icon name="scan" size={28}/></span><span>Сканерлеу</span></button><button aria-current={route.view === 'journal' ? 'page':undefined} onClick={() => navigate('journal')}><Icon name="journal" size={24}/><span>Тексеру журналы</span></button>{admin && <button className="admin-nav" aria-current={route.view === 'admin' ? 'page':undefined} onClick={() => navigate('admin')}><Icon name="shield" size={24}/><span>Басқару</span></button>}</nav>
-    {drawer && <div className="drawer-backdrop" onMouseDown={event => {if (event.target === event.currentTarget) closeDrawer();}}><section className="drawer" role="dialog" aria-modal="true" aria-label="Сүзгілер"><div className="drawer-handle" onTouchStart={event => {drawerStart.current=event.touches[0].clientY;}} onTouchEnd={event => {if (drawerStart.current !== null && event.changedTouches[0].clientY - drawerStart.current > 65) closeDrawer(); drawerStart.current=null;}}><span/></div><div className="heading sheet-head"><h2><Icon name="filter" size={22}/>Сүзгілер</h2><button className="ghost icon" onClick={closeDrawer} aria-label="Жабу"><Icon name="close"/></button></div>{chipFilters}<div className="actions two"><button className="secondary" onClick={() => { setRoom(''); setStatus(''); }}>Тазарту</button><button className="primary" onClick={closeDrawer}>Қолдану</button></div></section></div>}
-    {confirmCheck && passport && <div className="modal-backdrop"><section className="modal sheet" role="dialog" aria-modal="true" aria-label="Тексеруді растау"><div className="drawer-handle"><span/></div><div className="heading sheet-head"><div className="sheet-title"><span className="part-icon"><Icon name="shield"/></span><div><h2>Тексеруді растау хаттамасы</h2><p className="muted">Электрондық инвентаризация қорытындысы</p></div></div></div>
-      <dl className="summary"><div><dt>Нысан коды</dt><dd className="mono">#{passport.asset.id}</dd></div><div><dt>Атауы</dt><dd>{passport.asset.name}</dd></div><div><dt>Орналасуы</dt><dd>№ {passport.asset.room} кабинет</dd></div><div><dt>Тіркелетін нәтиже</dt><dd><Chip value={result}/></dd></div></dl><p className="quote"><span className="muted">Қорытынды жазбасы:</span> {note ? `«${note}»` : '—'}</p>
-      {checkError && <p role="alert" className="error"><Icon name="warning" size={18}/><span>{checkError}</span></p>}<div className="actions two"><button className="secondary" onClick={() => setConfirmCheck(false)} disabled={sending}>Өңдеуге қайта оралу</button><button className="primary" onClick={() => void sendCheck()} disabled={sending}>{sending ? 'Жіберілуде…':'Растау және сақтау'}</button></div></section></div>}
-    {editing && admin && <div className="modal-backdrop"><section className="modal sheet edit-modal" role="dialog" aria-modal="true" aria-label="Жабдықты басқару"><div className="drawer-handle"><span/></div><div className="heading sheet-head"><h2>{editing === 'new' ? 'Жабдық қосу':'Жабдықты өңдеу'}</h2><button className="ghost icon" onClick={() => setEditing(null)} aria-label="Жабу"><Icon name="close"/></button></div><form onSubmit={saveAsset}><div className="form-grid">{assetFields.map(key => <label key={key}>{labels[key]}{key === 'status' ? <select value={assetDraft[key] || statuses[0]} onChange={event => setAssetDraft({...assetDraft,[key]:event.target.value})}>{statuses.map(value => <option key={value}>{value}</option>)}</select> : <input value={assetDraft[key] || ''} onChange={event => setAssetDraft({...assetDraft,[key]:event.target.value})} disabled={key === 'id' && editing !== 'new'} required={['id','name','room'].includes(key)}/>}</label>)}</div><div className="actions"><button className="primary">Сақтау</button>{editing !== 'new' && <button type="button" className="danger" onClick={() => void deleteAsset()}>Өшіру</button>}</div></form></section></div>}
+    <nav className="bottom-nav" aria-label={t('nav.main')}><button aria-current={route.view === 'assets' || route.view === 'passport' ? 'page':undefined} onClick={() => navigate('assets')}><Icon name="archive" size={24}/><span>{t('nav.assetsShort')}</span></button><button className="fab" aria-current={route.view === 'scanner' ? 'page':undefined} onClick={() => navigate('scanner')}><span className="fab-icon"><Icon name="scan" size={28}/></span><span>{t('nav.scanner')}</span></button><button aria-current={route.view === 'journal' ? 'page':undefined} onClick={() => navigate('journal')}><Icon name="journal" size={24}/><span>{t('nav.journal')}</span></button>{admin && <button className="admin-nav" aria-current={route.view === 'admin' ? 'page':undefined} onClick={() => navigate('admin')}><Icon name="shield" size={24}/><span>{t('nav.adminShort')}</span></button>}</nav>
+    {drawer && <div className="drawer-backdrop" onMouseDown={event => {if (event.target === event.currentTarget) closeDrawer();}}><section className="drawer" role="dialog" aria-modal="true" aria-label={t('filters')}><div className="drawer-handle" onTouchStart={event => {drawerStart.current=event.touches[0].clientY;}} onTouchEnd={event => {if (drawerStart.current !== null && event.changedTouches[0].clientY - drawerStart.current > 65) closeDrawer(); drawerStart.current=null;}}><span/></div><div className="heading sheet-head"><h2><Icon name="filter" size={22}/>{t('filters')}</h2><button className="ghost icon" onClick={closeDrawer} aria-label={t('close')}><Icon name="close"/></button></div>{chipFilters}<div className="actions two"><button className="secondary" onClick={() => { setRoom(''); setStatus(''); }}>{t('clear')}</button><button className="primary" onClick={closeDrawer}>{t('apply')}</button></div></section></div>}
+    {confirmCheck && passport && <div className="modal-backdrop"><section className="modal sheet" role="dialog" aria-modal="true" aria-label={t('confirm.title')}><div className="drawer-handle"><span/></div><div className="heading sheet-head"><div className="sheet-title"><span className="part-icon"><Icon name="shield"/></span><div><h2>{t('confirm.title')}</h2><p className="muted">{t('confirm.sub')}</p></div></div></div>
+      <dl className="summary"><div><dt>{t('confirm.code')}</dt><dd className="mono">#{passport.asset.id}</dd></div><div><dt>{t('confirm.name')}</dt><dd>{passport.asset.name}</dd></div><div><dt>{t('confirm.place')}</dt><dd>{t('room', { n: passport.asset.room })}</dd></div><div><dt>{t('confirm.result')}</dt><dd><Chip value={result}/></dd></div></dl><p className="quote"><span className="muted">{t('confirm.note')}</span> {note ? `«${note}»` : '—'}</p>
+      {checkError && <p role="alert" className="error"><Icon name="warning" size={18}/><span>{checkError}</span></p>}<div className="actions two"><button className="secondary" onClick={() => setConfirmCheck(false)} disabled={sending}>{t('confirm.edit')}</button><button className="primary" onClick={() => void sendCheck()} disabled={sending}>{sending ? t('confirm.sending') : t('confirm.ok')}</button></div></section></div>}
+    {editing && admin && <div className="modal-backdrop"><section className="modal sheet edit-modal" role="dialog" aria-modal="true" aria-label={t('edit.aria')}><div className="drawer-handle"><span/></div><div className="heading sheet-head"><h2>{editing === 'new' ? t('edit.add') : t('edit.edit')}</h2><button className="ghost icon" onClick={() => setEditing(null)} aria-label={t('close')}><Icon name="close"/></button></div><form onSubmit={saveAsset}><div className="form-grid">{assetFields.map(key => <label key={key}>{t('f.' + key)}{key === 'status' ? <select value={assetDraft[key] || statuses[0]} onChange={event => setAssetDraft({...assetDraft,[key]:event.target.value})}>{statuses.map(item => <option key={item} value={item}>{value(item)}</option>)}</select> : <input value={assetDraft[key] || ''} onChange={event => setAssetDraft({...assetDraft,[key]:event.target.value})} disabled={key === 'id' && editing !== 'new'} required={['id','name','room'].includes(key)}/>}</label>)}</div><div className="actions"><button className="primary">{t('save')}</button>{editing !== 'new' && <button type="button" className="danger" onClick={() => void deleteAsset()}>{t('delete')}</button>}</div></form></section></div>}
+    {guide && <Guide onClose={closeGuide}/>}
   </div>;
 }
