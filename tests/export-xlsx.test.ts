@@ -37,6 +37,6 @@ test('XLSX remains valid with no assets and neutralizes leading whitespace formu
   await workbook.xlsx.load(await makeXlsx([]));
   const sheet = workbook.getWorksheet('Жабдықтар');
   assert.ok(sheet);
-  assert.equal(sheet.getCell('A1').value, 'Компьютер коды');
+  assert.equal(sheet.getCell('A1').value, 'Жабдық коды');
   assert.equal(sheet.rowCount, 1);
 });

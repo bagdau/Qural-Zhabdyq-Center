@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, downloadCsv, type Asset, type Check, type User } from './api';
+import { api, downloadExcel, type Asset, type Check, type User } from './api';
 import { Scanner } from './Scanner';
+import { AssetEditor } from './AssetEditor';
 import { langs, useI18n, type Lang } from './i18n';
 import { DatePicker, Presence, Select, toIso } from './ui';
 import { ThemeToggle, reducedMotion } from './theme';
 import { flushSync } from 'react-dom';
 
 type View = 'assets' | 'scanner' | 'journal' | 'passport' | 'admin';
-const assetFields: (keyof Asset)[] = ['id','name','room','building','inventoryNo','status','notes','cpu','systemSerial','monitor','monitorSerial','keyboard','keyboardSerial','mouse','mouseSerial'];
 const results = ['Сәйкес','Ақау анықталды','Құрылғы жетіспейді'];
 const statuses = ['Жұмыс істейді','Жөндеу қажет','Қолданыста емес'];
 const guideSeenKey = 'qz-guide-seen';
@@ -108,6 +108,8 @@ export function App() {
   const submission = useRef(crypto.randomUUID());
   const [editing, setEditing] = useState<Asset | 'new' | null>(null);
   const [assetDraft, setAssetDraft] = useState<Record<string,string>>({});
+  const [assetError, setAssetError] = useState('');
+  const [assetSaving, setAssetSaving] = useState(false);
 
   const resetPrivate = () => { setUser(null); setAssets([]); setChecks([]); setPassport(null); setOrigins([]); setConfirmCheck(false); setGuide(false); };
   const closeGuide = () => { setGuide(false); setGuideSeen(true); localStorage.setItem(guideSeenKey, '1'); };
@@ -184,12 +186,14 @@ export function App() {
     finally { setSending(false); }
   };
   const saveAsset = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); if (!editing) return;
+    event.preventDefault(); if (!editing || assetSaving) return;
     const id = editing === 'new' ? '' : editing.id;
+    setAssetSaving(true); setAssetError('');
     try {
       await api(`assets${id ? '/' + encodeURIComponent(id) : ''}`, {method:id ? 'PUT':'POST', body:JSON.stringify(assetDraft)});
       setEditing(null); await load(); setMessage(t('asset.saved'));
-    } catch (error) { setMessage((error as Error).message); }
+    } catch (error) { setAssetError((error as Error).message); }
+    finally { setAssetSaving(false); }
   };
   const deleteAsset = async () => {
     if (!editing || editing === 'new' || !confirm(t('asset.confirmDelete', { id: editing.id }))) return;
@@ -230,7 +234,7 @@ export function App() {
     { icon:'keyboard', name:t('part.keyboard'), model: asset.keyboard, serial: asset.keyboardSerial },
     { icon:'mouse', name:t('part.mouse'), model: asset.mouse, serial: asset.mouseSerial }
   ].filter(part => part.model || part.serial);
-  const openEditor = (asset: Asset | 'new') => { setEditing(asset); setAssetDraft(asset === 'new' ? { status: statuses[0] } : { ...asset }); };
+  const openEditor = (asset: Asset | 'new') => { setAssetError(''); setEditing(asset); setAssetDraft(asset === 'new' ? { status: statuses[0] } : { ...asset }); };
   const roomLabel = (asset: Asset) => `${t('room', { n: asset.room })}${asset.building ? ` · ${asset.building}` : ''}`;
   const chipFilters = <>
     <p className="eyebrow-label">{t('filters.rooms')}</p>
@@ -272,7 +276,8 @@ export function App() {
         </> : <p className="muted">{t('passport.loading')}</p>}</section>}
       {route.view === 'admin' && admin && <section className="page"><div className="heading"><div><span className="eyebrow dark">{t('admin.mode')}</span><h1>{t('admin.title')}</h1><p className="muted">{t('admin.lead')}</p></div></div>
         <div className="kpis"><Kpi label={t('kpi.total')} value={assets.length} hint={t('unit.units')} tone="info" icon="archive"/><Kpi label={t('kpi.active')} value={working} hint={`/ ${percent(working)}%`} tone="ok" icon="check" percent={percent(working)}/><Kpi label={t('kpi.attention')} value={repair + unchecked} hint={t('unit.units')} tone="bad" icon="warning"/><Kpi label={t('kpi.records')} value={checks.length} hint={t('unit.checks')} tone="info" icon="journal"/></div>
-        <section className="panel"><div className="admin-bar"><h2>{t('admin.list')}</h2><div className="head-actions"><button className="secondary" onClick={() => void downloadCsv().catch(error => setMessage(error.message))}><Icon name="download" size={18}/>{t('admin.csv')}</button><button className="primary" onClick={() => openEditor('new')}><Icon name="plus" size={18}/>{t('admin.addNew')}</button></div></div>
+        <section className="panel"><div className="admin-bar"><h2>{t('admin.list')}</h2><div className="head-actions"><button className="secondary" onClick={() => void downloadExcel().catch(error => setMessage(error.message))}><Icon name="download" size={18}/>{t('admin.csv')}</button><button className="primary" onClick={() => openEditor('new')}><Icon name="plus" size={18}/>{t('admin.addNew')}</button></div></div>
+          <div className="admin-mobile-cards">{assets.map(item => <button className="asset-card" key={item.id} onClick={() => navigate('passport',item.id)}><span className="card-body"><span className="card-top"><span className="mono">{item.id}</span><Chip value={item.status}/></span><strong>{item.name}</strong><span className="meta"><span>{roomLabel(item)}</span><span><Icon name="clock" size={14}/> {t('checkedOn', { d: date(lastChecks.get(item.id)) })}</span></span></span><span className="card-go"><Icon name="chevron"/></span></button>)}</div>
           <div className="table-wrap"><table><thead><tr><th>{t('admin.colCode')}</th><th>{t('f.name')}</th><th>{t('f.room')}</th><th>{t('admin.colLast')}</th><th>{t('admin.colStatus')}</th><th><span className="sr">{t('admin.colAction')}</span></th></tr></thead><tbody>{assets.map(item => <tr key={item.id}><td className="mono">#{item.id}</td><td><strong>{item.name}</strong></td><td>№ {item.room}{item.building ? <small>{item.building}</small> : null}</td><td>{date(lastChecks.get(item.id))}</td><td><Chip value={item.status}/></td><td><button className="ghost" onClick={() => navigate('passport',item.id)}>{t('admin.passport')} <Icon name="chevron" size={16}/></button></td></tr>)}</tbody></table></div>
           {!assets.length && <p className="muted pad">{t('admin.none')}</p>}</section></section>}
       </main></div>
@@ -281,7 +286,7 @@ export function App() {
     <Presence show={confirmCheck && !!passport}>{() => passport && <div className="modal-backdrop"><section className="modal sheet" role="dialog" aria-modal="true" aria-label={t('confirm.title')}><div className="drawer-handle"><span/></div><div className="heading sheet-head"><div className="sheet-title"><span className="part-icon"><Icon name="shield"/></span><div><h2>{t('confirm.title')}</h2><p className="muted">{t('confirm.sub')}</p></div></div></div>
       <dl className="summary"><div><dt>{t('confirm.code')}</dt><dd className="mono">#{passport.asset.id}</dd></div><div><dt>{t('confirm.name')}</dt><dd>{passport.asset.name}</dd></div><div><dt>{t('confirm.place')}</dt><dd>{t('room', { n: passport.asset.room })}</dd></div><div><dt>{t('confirm.result')}</dt><dd><Chip value={result}/></dd></div></dl><p className="quote"><span className="muted">{t('confirm.note')}</span> {note ? `«${note}»` : '—'}</p>
       {checkError && <p role="alert" className="error"><Icon name="warning" size={18}/><span>{checkError}</span></p>}<div className="actions two"><button className="secondary" onClick={() => setConfirmCheck(false)} disabled={sending}>{t('confirm.edit')}</button><button className="primary" onClick={() => void sendCheck()} disabled={sending}>{sending ? t('confirm.sending') : t('confirm.ok')}</button></div></section></div>}</Presence>
-    <Presence show={!!editing && admin}>{() => editing && <div className="modal-backdrop"><section className="modal sheet edit-modal" role="dialog" aria-modal="true" aria-label={t('edit.aria')}><div className="drawer-handle"><span/></div><div className="heading sheet-head"><h2>{editing === 'new' ? t('edit.add') : t('edit.edit')}</h2><button className="ghost icon" onClick={() => setEditing(null)} aria-label={t('close')}><Icon name="close"/></button></div><form onSubmit={saveAsset}><div className="form-grid">{assetFields.map(key => key === 'status' ? <div className="field" key={key}><span>{t('f.status')}</span><Select label={t('f.status')} value={assetDraft.status || statuses[0]} options={statuses.map(item => ({ value: item, label: value(item) }))} onChange={next => setAssetDraft({...assetDraft,status:next})}/></div> : <label key={key}>{t('f.' + key)}<input value={assetDraft[key] || ''} onChange={event => setAssetDraft({...assetDraft,[key]:event.target.value})} disabled={key === 'id' && editing !== 'new'} required={['id','name','room'].includes(key)}/></label>)}</div><div className="actions"><button className="primary">{t('save')}</button>{editing !== 'new' && <button type="button" className="danger" onClick={() => void deleteAsset()}>{t('delete')}</button>}</div></form></section></div>}</Presence>
+    <Presence show={!!editing && admin}>{() => editing && <AssetEditor editing={editing} draft={assetDraft} setDraft={setAssetDraft} onClose={() => setEditing(null)} onSave={saveAsset} onDelete={() => void deleteAsset()} error={assetError} saving={assetSaving}/>}</Presence>
     <Presence show={guide}>{() => <Guide onClose={closeGuide}/>}</Presence>
   </div>;
 }

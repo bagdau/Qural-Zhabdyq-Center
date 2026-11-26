@@ -15,11 +15,14 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   }
   return data as T;
 }
-export async function downloadCsv() {
-  const response = await fetch('/api/export.csv', { credentials: 'same-origin', cache: 'no-store' });
-  if (!response.ok) throw new ApiError('CSV жүктелмеді.', response.status);
+export async function downloadExcel() {
+  const response = await fetch('/api/export.xlsx', { credentials: 'same-origin', cache: 'no-store' });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({})) as { error?: string };
+    throw new ApiError(data.error || 'Экспорт жүктелмеді.', response.status);
+  }
   const url = URL.createObjectURL(await response.blob());
-  const link = document.createElement('a'); link.href = url; link.download = 'qural-zhabdyq-center.csv'; link.click();
+  const link = document.createElement('a'); link.href = url; link.download = 'qural-zhabdyq-center.xlsx'; document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export function assetIdFromInput(raw: string, origins: string[]): string | null {

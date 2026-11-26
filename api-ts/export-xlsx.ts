@@ -2,7 +2,7 @@ import ExcelJS from '@excel.js/exceljs';
 import type { Asset } from './types.js';
 
 export const exportColumns = [
-  { key: 'id', header: 'Компьютер коды', width: 19 },
+  { key: 'id', header: 'Жабдық коды', width: 19 },
   { key: 'name', header: 'Атауы', width: 27 },
   { key: 'building', header: 'Корпус', width: 22 },
   { key: 'room', header: 'Кабинет', width: 15 },
