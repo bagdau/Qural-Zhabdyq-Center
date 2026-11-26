@@ -27,25 +27,25 @@ export function Scanner({ origins, open }: { origins: string[]; open: (id: strin
       } }, text => {
         if (accepted.current || camera.current !== instance) return;
         const id = assetIdFromInput(text, origins);
-        if (!id) { setState('QR танылмады. CampusAsset мекенжайын немесе жабдық кодын тексеріңіз.'); return; }
+        if (!id) { setState('QR танылмады. Qural-Zhabdyq Center мекенжайын немесе жабдық кодын тексеріңіз.'); return; }
         accepted.current = true;
         setState('Код табылды. Паспорт ашылуда…');
         void stop().then(() => open(id));
       }, () => {});
-      if (camera.current === instance) setState('QR-кодты рамкаға бағыттаңыз.');
+      if (camera.current === instance) setState('Камераны жабдықтағы QR-кодқа бағыттаңыз.');
     } catch {
       if (camera.current === instance) camera.current = null;
       try { instance.clear(); } catch { /* No active stream. */ }
       setState('Камераға рұқсат жоқ немесе камера ашылмады. Кодты қолмен енгізіңіз.');
     }
   };
-  return <section className="page scan-page"><h1>Сканерлеу</h1><div className="panel scan-panel">
-    <div className="scan-viewport"><div id="reader"/><div className="scan-guide" aria-hidden="true"/></div>
-    <p role="status" aria-live="polite">{state}</p>
-    <div className="actions"><button className="primary" onClick={() => void start()}>Камераны қосу</button><button onClick={() => void stop()}>Жабу</button></div>
-    <form onSubmit={event => { event.preventDefault(); const id = assetIdFromInput(manual, origins); if (id) { void stop(); open(id); } else setState('Код немесе паспорт сілтемесі дұрыс емес.'); }}>
-      <label>Жабдық коды немесе паспорт сілтемесі<input value={manual} onChange={event => setManual(event.target.value)} placeholder="PC-405-012" required /></label>
-      <button className="primary" type="submit">Паспортты ашу</button>
-    </form>
-  </div></section>;
+  return <section className="page scan-page"><h1>Сканерлеу</h1>
+    <div className="scan-viewport"><div id="reader"/><div className="scan-guide" aria-hidden="true"><i/><i/><i/><i/></div><p className="scan-status" role="status" aria-live="polite">{state}</p></div>
+    <div className="actions two"><button className="primary" onClick={() => void start()}>Камераны қосу</button><button className="secondary" onClick={() => void stop()}>Жабу</button></div>
+    <section className="panel scan-manual"><h2>Кодты қолмен енгізу</h2><p className="muted">Камера зақымдалған немесе код оқылмаған жағдайда.</p>
+      <form onSubmit={event => { event.preventDefault(); const id = assetIdFromInput(manual, origins); if (id) { void stop(); open(id); } else setState('Код немесе паспорт сілтемесі дұрыс емес.'); }}>
+        <label>Инвентарьлық код немесе паспорт сілтемесі<input className="mono-input" value={manual} onChange={event => setManual(event.target.value)} placeholder="PC-405-012" required /></label>
+        <button className="primary wide" type="submit">Паспортты ашу</button>
+      </form></section>
+  </section>;
 }
