@@ -26,6 +26,7 @@ test('TypeScript API denies guests and teacher mutations, including revoked role
     assert.match(response.headers.get('cache-control') || '',/no-store/);
   }
   const cookie = '__Host-campusasset-access=access-teacher';
+  assert.equal((await request('/api/assets',{method:'POST',headers:{Cookie:cookie,Origin:'https://evil.example','X-CampusAsset-Request':'1'}})).status,403);
   for (const [path,method] of [['/api/assets','POST'],['/api/assets/PC-001','PUT'],['/api/assets/PC-001','DELETE']]) {
     assert.equal((await request(path,{method,headers:{Cookie:cookie,Origin:'http://127.0.0.1:8080','X-CampusAsset-Request':'1'}})).status,403);
   }
