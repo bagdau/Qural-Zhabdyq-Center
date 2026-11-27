@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { Asset, Check, HttpError, InspectionPlan, User } from './types.js';
-import { validateAsset, validateCheck, validatePlan } from './validation.js';
+import { validateAsset, validateCheck, validateCheckEdit, validatePlan } from './validation.js';
 
 const projection = `select c.id,c.name,c.room,c.building,c.inventory_no as "inventoryNo",c.status,c.notes,
  c.created_at as "createdAt",c.updated_at as "updatedAt",
@@ -26,7 +26,7 @@ async function transaction<T>(pool: pg.Pool, work: (db: pg.PoolClient) => Promis
 }
 async function one(db: Queryable, id: string): Promise<Asset | null> { return (await db.query<Asset>(projection + ' and c.id=$1', [id])).rows[0] || null; }
 async function checks(db: Queryable, id?: string): Promise<Check[]> {
-  return (await db.query<Check>(`select ${inspectionFields} from campusasset.inspections${id ? ' where computer_id=$1' : ''} order by checked_at desc,sequence_no desc`, id ? [id] : [])).rows;
+  return (await db.query<Check>(`select ${inspectionFields} from campusasset.inspections where deleted_at is null${id ? ' and computer_id=$1' : ''} order by checked_at desc,sequence_no desc`, id ? [id] : [])).rows;
 }
 async function writeComponents(db: Queryable, asset: Asset): Promise<void> {
   await db.query(`insert into campusasset.components (computer_id,kind,model,serial_number)
@@ -34,8 +34,8 @@ async function writeComponents(db: Queryable, asset: Asset): Promise<void> {
    on conflict (computer_id,kind) do update set model=excluded.model,serial_number=excluded.serial_number`,
   [asset.id,asset.cpu,asset.systemSerial,asset.monitor,asset.monitorSerial,asset.keyboard,asset.keyboardSerial,asset.mouse,asset.mouseSerial]);
 }
-async function audit(db: Queryable, user: User, action: string, id: string | null = null): Promise<void> {
-  await db.query('insert into campusasset.audit_events (actor_id,actor_email,action,asset_id) values ($1,$2,$3,$4)', [user.id,user.email,action,id]);
+async function audit(db: Queryable, user: User, action: string, id: string | null = null, details: Record<string, unknown> = {}): Promise<void> {
+  await db.query('insert into campusasset.audit_events (actor_id,actor_email,action,asset_id,details) values ($1,$2,$3,$4,$5::jsonb)', [user.id,user.email,action,id,JSON.stringify(details)]);
 }
 export function makeStore(pool: pg.Pool) {
   return {
@@ -94,13 +94,52 @@ export function makeStore(pool: pg.Pool) {
     async remove(id: string, user: User): Promise<boolean> {
       return transaction(pool, async db => { const result = await db.query('update campusasset.computers set deleted_at=now() where id=$1 and deleted_at is null',[id]); if (result.rowCount) { await db.query("update campusasset.inspection_plans set status='cancelled',updated_at=now() where computer_id=$1 and status='planned'",[id]); await audit(db,user,'asset.delete',id); } return Boolean(result.rowCount); });
     },
+    async updateCheck(id: string, body: Record<string, unknown>, user: User): Promise<Check | null> {
+      const change = validateCheckEdit(body);
+      return transaction(pool, async db => {
+        const before = (await db.query<Check>(`select ${inspectionFields} from campusasset.inspections where id=$1 and deleted_at is null for update`,[id])).rows[0];
+        if (!before) return null;
+        const assetId = change.assetId ?? before.assetId;
+        const checkedAt = change.checkedAt ?? before.checkedAt;
+        if (assetId !== before.assetId) {
+          const target = await db.query('select id from campusasset.computers where id=$1 and deleted_at is null for update',[assetId]);
+          if (!target.rowCount) throw new HttpError(404,'Жабдық табылмады.');
+          await db.query(`update campusasset.inspection_plans set status='planned',completed_at=null,inspection_id=null,updated_at=now()
+            where inspection_id=$1`,[id]);
+        }
+        const updated = (await db.query<Check>(`update campusasset.inspections set computer_id=$2,result=$3,note=$4,checked_at=$5,updated_at=now()
+          where id=$1 and deleted_at is null returning ${inspectionFields}`,
+          [id,assetId,change.result ?? before.result,change.note ?? before.note,checkedAt])).rows[0]!;
+        if (assetId !== before.assetId) {
+          await db.query(`update campusasset.inspection_plans set status='completed',completed_at=$2,inspection_id=$3,updated_at=now()
+            where id=(select id from campusasset.inspection_plans where computer_id=$1 and status='planned' order by due_date,created_at,id limit 1 for update)`,
+            [assetId,updated.checkedAt,id]);
+        } else if (change.checkedAt) {
+          await db.query('update campusasset.inspection_plans set completed_at=$2,updated_at=now() where inspection_id=$1',[id,updated.checkedAt]);
+        }
+        await audit(db,user,'check.update',assetId,{checkId:id,before,after:updated});
+        return updated;
+      });
+    },
+    async deleteCheck(id: string, user: User): Promise<boolean> {
+      return transaction(pool, async db => {
+        const before = (await db.query<Check>(`select ${inspectionFields} from campusasset.inspections where id=$1 and deleted_at is null for update`,[id])).rows[0];
+        if (!before) return false;
+        await db.query(`update campusasset.inspection_plans set status='planned',completed_at=null,inspection_id=null,updated_at=now()
+          where inspection_id=$1`,[id]);
+        await db.query('update campusasset.inspections set deleted_at=now(),updated_at=now() where id=$1',[id]);
+        await audit(db,user,'check.delete',before.assetId,{checkId:id,before});
+        return true;
+      });
+    },
     async addCheck(id: string, body: Record<string, unknown>, user: User): Promise<Check | null> {
       const check = validateCheck(body);
       return transaction(pool, async db => {
-        const previous = await db.query<Check & { inspector_id: string }>(`select ${inspectionFields},inspector_id from campusasset.inspections where submission_id=$1`,[check.submissionId]);
+        const previous = await db.query<Check & { inspector_id: string; deleted_at: string | null }>(`select ${inspectionFields},inspector_id,deleted_at from campusasset.inspections where submission_id=$1`,[check.submissionId]);
         if (previous.rows[0]) {
           if (previous.rows[0].inspector_id !== user.id || previous.rows[0].assetId !== id) throw new HttpError(409,'Жіберу идентификаторы басқа тексеруге тиесілі.');
-          const { inspector_id: _inspectorId, ...saved } = previous.rows[0]; return saved;
+          if (previous.rows[0].deleted_at) throw new HttpError(409,'Бұл жіберілген тексеру әкімшімен жойылған.');
+          const { inspector_id: _inspectorId, deleted_at: _deletedAt, ...saved } = previous.rows[0]; return saved;
         }
         const asset = await db.query('select id from campusasset.computers where id=$1 and deleted_at is null for update',[id]);
         if (!asset.rowCount) return null;
@@ -113,9 +152,10 @@ export function makeStore(pool: pg.Pool) {
             [id,inserted.rows[0].checkedAt,inserted.rows[0].id]);
           return inserted.rows[0];
         }
-        const raced = await db.query<Check & { inspector_id: string }>(`select ${inspectionFields},inspector_id from campusasset.inspections where submission_id=$1`,[check.submissionId]);
+        const raced = await db.query<Check & { inspector_id: string; deleted_at: string | null }>(`select ${inspectionFields},inspector_id,deleted_at from campusasset.inspections where submission_id=$1`,[check.submissionId]);
         if (raced.rows[0]?.inspector_id !== user.id || raced.rows[0]?.assetId !== id) throw new HttpError(409,'Жіберу идентификаторы басқа тексеруге тиесілі.');
-        const { inspector_id: _inspectorId, ...saved } = raced.rows[0]; return saved;
+        if (raced.rows[0].deleted_at) throw new HttpError(409,'Бұл жіберілген тексеру әкімшімен жойылған.');
+        const { inspector_id: _inspectorId, deleted_at: _deletedAt, ...saved } = raced.rows[0]; return saved;
       });
     }
   };

@@ -21,7 +21,7 @@ export function Login({ onSignedIn, externalError = '' }: { onSignedIn: (user: U
   const changeStep = (next: Step) => { if (busy) return; setError(''); setNotice(''); setStep(next); };
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); if (busy) return;
-    if (step === 'password' && newPassword !== repeatPassword) { setError(t('recovery.mismatch')); return; }
+    if (step === 'password' && newPassword !== repeatPassword) { setError('recovery.mismatch'); return; }
     setBusy(true); setError(''); setNotice('');
     try {
       if (step === 'login') {
@@ -29,15 +29,15 @@ export function Login({ onSignedIn, externalError = '' }: { onSignedIn: (user: U
         await onSignedIn(session.user); setPassword('');
       } else if (step === 'email') {
         await api('auth/recovery/request', { method: 'POST', body: JSON.stringify({ email: email.trim() }) });
-        setStep('code'); setNotice(t('recovery.codeSent'));
+        setStep('code'); setNotice('recovery.codeSent');
       } else if (step === 'code') {
         await api('auth/recovery/verify', { method: 'POST', body: JSON.stringify({ email: email.trim(), code: code.trim() }) });
-        setStep('password'); setNotice(t('recovery.codeAccepted'));
+        setStep('password'); setNotice('recovery.codeAccepted');
       } else {
         const result = await api<{ user?: User }>('auth/recovery/password', { method: 'POST', body: JSON.stringify({ password: newPassword }) });
         setNewPassword(''); setRepeatPassword(''); setCode(''); setPassword('');
         if (result.user) await onSignedIn(result.user);
-        else { setStep('login'); setNotice(t('recovery.changed')); }
+        else { setStep('login'); setNotice('recovery.changed'); }
       }
     } catch (cause) { setError((cause as Error).message); }
     finally { setBusy(false); }
@@ -45,7 +45,7 @@ export function Login({ onSignedIn, externalError = '' }: { onSignedIn: (user: U
   const title = step === 'login' ? t('login.title') : step === 'email' ? t('recovery.title') : step === 'code' ? t('recovery.codeTitle') : t('recovery.passwordTitle');
   return <main className="center login-bg login-recovery"><div className="login-lang"><ThemeToggle/><Select className="lang-select" label={t('language')} value={lang} options={langs.map(item => ({ value: item.code, label: item.name }))} onChange={next => setLang(next as Lang)}/></div><div className="login-wrap"><div className="login-brand"><span className="logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4"/></svg></span><strong>Qural-Zhabdyq Center</strong><span className="chip off">{t('brand.sub')}</span></div>
       <form className="panel login recovery-card" onSubmit={submit}><div className="recovery-heading"><h1>{title}</h1>{step !== 'login' && <span className="recovery-step">{t('recovery.step', { n: step === 'email' ? 1 : step === 'code' ? 2 : 3 })}</span>}</div><p className="muted">{step === 'login' ? t('login.lead') : t(`recovery.lead.${step}`)}</p>
-        {notice && <p role="status" className="message">{notice}</p>}{(error || externalError) && <p role="alert" className="error">{error || externalError}</p>}
+        {notice && <p role="status" className="message">{t(notice)}</p>}{(error || externalError) && <p role="alert" className="error">{t(error || externalError)}</p>}
         {(step === 'login' || step === 'email' || step === 'code') && <label>{t('login.email')}<input type="email" value={email} onChange={event => setEmail(event.target.value)} required autoComplete="username" placeholder="name@univ.edu.kz" disabled={busy} autoFocus={step === 'email'}/></label>}
         {step === 'login' && <><label>{t('login.password')}<input type="password" value={password} onChange={event => setPassword(event.target.value)} required autoComplete="current-password" disabled={busy}/></label><button className="primary wide" type="submit" disabled={busy}>{busy ? t('recovery.wait') : t('login.submit')}</button><button type="button" className="ghost recovery-link" onClick={() => changeStep('email')} disabled={busy}>{t('recovery.forgot')}</button></>}
         {step === 'email' && <button className="primary wide" type="submit" disabled={busy}>{busy ? t('recovery.wait') : t('recovery.sendCode')}</button>}

@@ -108,6 +108,23 @@ const m: Record<string, [string, string, string]> = {
 
   'journal.total': ['Барлығы: {n} жазба', 'Всего записей: {n}', 'Entries: {n}'],
   'journal.title': ['Тексеру журналы', 'Журнал проверок', 'Check log'],
+  'journal.add': ['Тексеруді қосу', 'Добавить проверку', 'Add check'],
+  'journal.edit': ['Өңдеу', 'Изменить', 'Edit'],
+  'journal.delete': ['Жою', 'Удалить', 'Delete'],
+  'journal.addTitle': ['Жаңа тексеру жазбасы', 'Новая запись проверки', 'New check record'],
+  'journal.editTitle': ['Тексеру жазбасын өңдеу', 'Изменить запись проверки', 'Edit check record'],
+  'journal.asset': ['Жабдық', 'Оборудование', 'Equipment'],
+  'journal.checkedAt': ['Тексеру уақыты', 'Дата и время проверки', 'Check date and time'],
+  'journal.note': ['Ескерту', 'Примечание', 'Note'],
+  'journal.save': ['Сақтау', 'Сохранить', 'Save'],
+  'journal.saving': ['Сақталуда…', 'Сохранение…', 'Saving…'],
+  'journal.cancel': ['Болдырмау', 'Отмена', 'Cancel'],
+  'journal.confirmAdd': ['{id} жабдығына тексеруді тіркеу керек пе?', 'Записать проверку оборудования {id}?', 'Record the check for equipment {id}?'],
+  'journal.confirmDelete': ['«{id}» тексеруін журналдан жою керек пе?', 'Удалить проверку «{id}» из журнала?', 'Remove check “{id}” from the log?'],
+  'journal.saved': ['Тексеру жазбасы өзгертілді.', 'Запись проверки изменена.', 'Check record updated.'],
+  'journal.created': ['Тексеру жазбасы қосылды.', 'Запись проверки добавлена.', 'Check record added.'],
+  'journal.deleted': ['Тексеру журналдан жойылды.', 'Проверка удалена из журнала.', 'Check removed from the log.'],
+  'journal.error': ['Тексеруді сақтау мүмкін болмады: {e}', 'Не удалось сохранить проверку: {e}', 'Could not save check: {e}'],
   'journal.by': ['Тексерген:', 'Проверил:', 'Checked by:'],
   'journal.view': ['Паспортты көру', 'Открыть паспорт', 'View passport'],
   'journal.empty': ['Тексерулер жоқ.', 'Проверок пока нет.', 'No checks yet.'],
@@ -379,6 +396,15 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(initialLang);
   const setLang = useCallback((next: Lang) => { localStorage.setItem(storageKey, next); setLangState(next); }, []);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.storageArea !== localStorage || (event.key !== storageKey && event.key !== null)) return;
+      const next = event.newValue;
+      setLangState(next === 'kk' || next === 'ru' || next === 'en' ? next : initialLang());
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
   const ctx = useMemo<Ctx>(() => {
     const index = lang === 'kk' ? 0 : lang === 'ru' ? 1 : 2;
     const locale = langs.find(item => item.code === lang)!.locale;

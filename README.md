@@ -32,7 +32,7 @@ cp -n .env.example .env
 ## Supabase жобасын баптау
 
 1. Supabase жобасын ашыңыз. Authentication бөлімінде email/password кіруін қосып, ашық тіркелуді өшіріңіз. Auth сессиясының JWT мерзімін 10–15 минутқа орнатыңыз. Алғашқы әкімшіні Auth → Users бөлімінен жасаңыз; одан кейін пайдаланушыларды қолданбадағы әкімші экраны арқылы басқарыңыз. Таратылатын уақытша құпиясөздерді қауіпсіз арнамен жеткізіңіз.
-2. Дерекқор иесінің байланысымен `supabase/migrations` каталогындағы SQL миграцияларын атауы бойынша ретімен орындаңыз. Төмендегі `psql` пәрменін немесе Supabase SQL Editor-ды пайдаланыңыз. Жоспар кестесі мен тіркелгі аудиті соңғы екі миграцияда қосылады.
+2. Дерекқор иесінің байланысымен `supabase/migrations` каталогындағы SQL миграцияларын атауы бойынша ретімен орындаңыз. Төмендегі `psql` пәрменін немесе Supabase SQL Editor-ды пайдаланыңыз. Соңғы миграция әкімшінің журнал жазбаларын өңдеуіне және жоюына қажет.
 3. `psql` ішінде серверге арналған жеке логин жасаңыз. `\password` құпиясөзді сұрайды. Кіру логиніне қажет кесте рұқсаттары миграциядағы `campusasset_runtime` рөлі арқылы беріледі.
 
 ```sh
@@ -40,6 +40,7 @@ psql "$CAMPUSASSET_DB_OWNER_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261
 psql "$CAMPUSASSET_DB_OWNER_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202611260001_audit_idempotency.sql
 psql "$CAMPUSASSET_DB_OWNER_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202611270001_inspection_plans.sql
 psql "$CAMPUSASSET_DB_OWNER_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202611270002_account_audit.sql
+psql "$CAMPUSASSET_DB_OWNER_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202611270003_journal_management.sql
 psql "$CAMPUSASSET_DB_OWNER_URL" -v ON_ERROR_STOP=1
 ```
 

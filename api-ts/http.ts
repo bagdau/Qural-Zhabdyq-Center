@@ -118,6 +118,13 @@ export function makeHandler(pool: pg.Pool) {
         if (method === 'POST') { requireAdmin(user); return json(res,201,{asset:await store.create(await bodyJson(req),user)}); }
       }
       if (method === 'GET' && pathname === '/api/checks') return json(res,200,{checks:await store.checks()});
+      const checkPath = /^\/api\/checks\/([A-Za-z0-9_-]{1,100})$/.exec(pathname);
+      if (checkPath) {
+        requireAdmin(user);
+        const id = checkPath[1]!;
+        if (method === 'PATCH') { const check = await store.updateCheck(id,await bodyJson(req),user); if (!check) throw new HttpError(404,'Тексеру жазбасы табылмады.'); return json(res,200,{check}); }
+        if (method === 'DELETE') { if (!await store.deleteCheck(id,user)) throw new HttpError(404,'Тексеру жазбасы табылмады.'); return json(res,200,{ok:true}); }
+      }
       const match = /^\/api\/assets\/([A-Za-z0-9-]+)(?:\/(check|qr\.(svg|png)))?$/.exec(pathname);
       if (!match) throw new HttpError(404,'Маршрут табылмады.');
       const id = match[1]!.toUpperCase(); const operation = match[2]; const format = match[3];

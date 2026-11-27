@@ -20,6 +20,31 @@ export function validateCheck(body: Record<string, unknown>): { result: string; 
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(submissionId)) throw new HttpError(400, 'Жіберу идентификаторы дұрыс емес.');
   return { result, note: text(body.note, 500), submissionId };
 }
+export function validateCheckEdit(body: Record<string, unknown>): { result?: string; note?: string; checkedAt?: string; assetId?: string } {
+  const allowed = new Set(['result', 'note', 'checkedAt', 'assetId']);
+  const keys = Object.keys(body);
+  if (!keys.length || keys.some(key => !allowed.has(key))) throw new HttpError(400, 'Өзгеретін тексеру өрістерін дұрыс енгізіңіз.');
+  const change: { result?: string; note?: string; checkedAt?: string; assetId?: string } = {};
+  if (Object.hasOwn(body, 'result')) {
+    if (typeof body.result !== 'string' || !results.has(body.result)) throw new HttpError(400, 'Тексеру нәтижесі қате.');
+    change.result = body.result;
+  }
+  if (Object.hasOwn(body, 'note')) {
+    if (typeof body.note !== 'string' || body.note.length > 500) throw new HttpError(400, 'Ескерту 500 таңбадан аспауы керек.');
+    change.note = body.note.trim();
+  }
+  if (Object.hasOwn(body, 'checkedAt')) {
+    if (typeof body.checkedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(body.checkedAt)) throw new HttpError(400, 'Тексеру күні дұрыс емес.');
+    const date = new Date(body.checkedAt);
+    if (!Number.isFinite(date.getTime())) throw new HttpError(400, 'Тексеру күні дұрыс емес.');
+    change.checkedAt = date.toISOString();
+  }
+  if (Object.hasOwn(body, 'assetId')) {
+    if (typeof body.assetId !== 'string' || !ID_REGEX.test(body.assetId)) throw new HttpError(400, 'Жабдық коды дұрыс емес.');
+    change.assetId = body.assetId;
+  }
+  return change;
+}
 export function validatePlan(body: Record<string, unknown>, create: boolean): { assetId?: string; title?: string; dueDate?: string } {
   const result: { assetId?: string; title?: string; dueDate?: string } = {};
   if (create || Object.hasOwn(body, 'assetId')) {

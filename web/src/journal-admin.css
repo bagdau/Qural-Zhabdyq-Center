@@ -1,0 +1,11 @@
+.journal-card-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:auto}
+.journal-card-actions .link{justify-self:auto}
+.journal-card-actions .secondary{min-height:38px;padding:7px 12px;border-radius:12px;font-size:.875rem}
+.journal-edit-modal form{display:grid;gap:14px;padding-bottom:4px}
+.journal-edit-modal select{display:block;width:100%;min-height:48px;margin-top:6px;padding:11px 14px;border:1px solid transparent;border-radius:var(--r-m);background:var(--surface-2);color:var(--text);font:inherit}
+.journal-edit-modal select:focus-visible{outline:0;border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+.journal-edit-modal .field{margin-top:0}
+.journal-edit-modal textarea{min-height:96px}
+.journal-edit-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:8px}
+.journal-edit-actions .danger{margin-right:auto}
+@media(max-width:560px){.journal-edit-actions button{flex:1}.journal-edit-actions .danger{flex:0 0 100%;margin-right:0}}
