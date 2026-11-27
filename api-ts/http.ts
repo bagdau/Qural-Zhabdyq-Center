@@ -142,7 +142,18 @@ export function makeHandler(pool: pg.Pool) {
       if (!operation && method === 'DELETE') { requireAdmin(user); if (!await store.remove(id,user)) throw new HttpError(404,notFound); return json(res,200,{ok:true}); }
       throw new HttpError(404,'Маршрут табылмады.');
     } catch (error) {
-      if (!(error instanceof HttpError)) console.error('Qural-Zhabdyq API:', error instanceof Error ? error.name : 'Unknown');
+      if (!(error instanceof HttpError)) {
+        const path = req.url?.split('?')[0] || '/';
+        const route = /^\/api\/assets\/[A-Za-z0-9-]+\/check$/.test(path) ? '/api/assets/:id/check'
+          : path === '/api/health' ? '/api/health' : '/api/other';
+        const pgError = error as { code?: unknown; constraint?: unknown; table?: unknown };
+        console.error('Qural-Zhabdyq API:', JSON.stringify({
+          method:req.method, route, name:error instanceof Error ? error.name : 'Unknown',
+          code:typeof pgError?.code === 'string' ? pgError.code : undefined,
+          constraint:typeof pgError?.constraint === 'string' ? pgError.constraint : undefined,
+          table:typeof pgError?.table === 'string' ? pgError.table : undefined
+        }));
+      }
       const status = error instanceof HttpError ? error.status : 500;
       json(res,status,{error:error instanceof HttpError ? error.message:'Сервер қатесі.'});
     }
