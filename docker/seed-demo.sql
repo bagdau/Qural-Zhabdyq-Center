@@ -63,4 +63,40 @@ insert into campusasset.inspections (id, computer_id, inspector, result, note, c
   ('demo-chk-10','PC-314-01','Қ. Болат','Сәйкес','', now() - interval '1 day')
 on conflict (id) do nothing;
 
+-- Корпустар, қабаттар және кабинеттер (демо): мәтін бағандарынан жасалады, қайта іске қосуға болады.
+insert into campusasset.buildings (id, name)
+select gen_random_uuid(), x.name
+from (select distinct on (lower(name)) name from (select coalesce(nullif(btrim(building), ''), 'Корпус көрсетілмеген') as name from campusasset.computers where deleted_at is null) s order by lower(name), name) x
+where not exists (select 1 from campusasset.buildings b where lower(b.name) = lower(x.name) and b.deleted_at is null);
+
+insert into campusasset.floors (id, building_id, level, title)
+select gen_random_uuid(), b.id, f.level, ''
+from campusasset.buildings b
+cross join (values (1), (2), (3), (4)) as f(level)
+where b.name = 'Бас корпус' and b.deleted_at is null
+  and not exists (select 1 from campusasset.floors x where x.building_id = b.id and x.level = f.level and x.deleted_at is null);
+
+insert into campusasset.rooms (id, building_id, number)
+select gen_random_uuid(), x.building_id, x.number
+from (
+  select distinct on (b.id, lower(btrim(c.room))) b.id as building_id, btrim(c.room) as number
+  from campusasset.computers c
+  join campusasset.buildings b on lower(b.name) = lower(coalesce(nullif(btrim(c.building), ''), 'Корпус көрсетілмеген')) and b.deleted_at is null
+  where c.deleted_at is null and btrim(c.room) <> ''
+  order by b.id, lower(btrim(c.room)), btrim(c.room)
+) x
+where not exists (select 1 from campusasset.rooms r where r.building_id = x.building_id and lower(r.number) = lower(x.number) and r.deleted_at is null);
+
+update campusasset.rooms r set floor_id = f.id
+from campusasset.buildings b, campusasset.floors f
+where r.building_id = b.id and b.name = 'Бас корпус' and f.building_id = b.id and f.deleted_at is null
+  and r.floor_id is null and r.deleted_at is null and r.number ~ '^[0-9]{3}$' and f.level = substr(r.number, 1, 1)::int;
+
+update campusasset.computers c set room_id = r.id
+from campusasset.rooms r
+join campusasset.buildings b on b.id = r.building_id
+where c.deleted_at is null and c.room_id is null
+  and lower(btrim(c.room)) = lower(r.number)
+  and lower(coalesce(nullif(btrim(c.building), ''), 'Корпус көрсетілмеген')) = lower(b.name);
+
 commit;

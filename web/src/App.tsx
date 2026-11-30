@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, downloadExcel, type Asset, type Check, type User } from './api';
+import { api, downloadExcel, type Asset, type Check, type User, type Locations } from './api';
 import { Scanner } from './Scanner';
 import { AssetEditor } from './AssetEditor';
+import { LocationsPage } from './Locations';
 import { Planning, type Plan } from './Planning';
 import { Accounts } from './Accounts';
 import { Workspace } from './Workspace';
@@ -13,7 +14,7 @@ import { PrintSheet, type PrintTarget } from './PrintSheet';
 import './journal-admin.css';
 import { flushSync } from 'react-dom';
 
-type View = 'workspace' | 'assets' | 'scanner' | 'journal' | 'planning' | 'passport' | 'admin' | 'accounts';
+type View = 'workspace' | 'assets' | 'scanner' | 'journal' | 'planning' | 'passport' | 'admin' | 'accounts' | 'locations';
 const results = ['Сәйкес','Ақау анықталды','Құрылғы жетіспейді'];
 const statuses = ['Жұмыс істейді','Жөндеу қажет','Қолданыста емес'];
 const guideSeenKey = 'qz-guide-seen';
@@ -28,7 +29,7 @@ const initialView = (): { view: View; id: string } => {
   const match = /^\/computer\/([A-Za-z0-9-]{3,40})\/?$/.exec(location.pathname);
   if (match) return { view:'passport', id:match[1].toUpperCase() };
   const tab = new URLSearchParams(location.search).get('tab');
-  return { view: tab === 'workspace' || tab === 'scanner' || tab === 'journal' || tab === 'planning' || tab === 'admin' || tab === 'accounts' ? tab : 'assets', id:'' };
+  return { view: tab === 'workspace' || tab === 'scanner' || tab === 'journal' || tab === 'planning' || tab === 'admin' || tab === 'accounts' || tab === 'locations' ? tab : 'assets', id:'' };
 };
 
 const iconPaths: Record<string,string> = {
@@ -39,7 +40,7 @@ const iconPaths: Record<string,string> = {
   edit:'M14 5l5 5|M4 20l5-1L21 7l-4-4L5 15z', monitor:'M3 5h18v12H3z|M12 17v4|M8 21h8', keyboard:'M2 6h20v12H2z|M6 10h1|M10 10h1|M14 10h1|M18 10h1|M7 14h10',
   mouse:'M6 9a6 6 0 0 1 12 0v6a6 6 0 0 1-12 0z|M12 6v4', cpu:'M7 7h10v10H7z|M9 3v4|M15 3v4|M9 17v4|M15 17v4|M3 9h4|M3 15h4|M17 9h4|M17 15h4',
   check:'M5 12l4 4 10-10', warning:'M12 4l9 16H3z|M12 10v4|M12 17h.01', logout:'M9 4H5v16h4|M16 8l4 4-4 4|M20 12H9', user:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M4 21a8 8 0 0 1 16 0',
-  clock:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M12 7v5l3 2', wrench:'M14 6a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9z', ban:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M6 6l12 12',
+  building:'M4 21V4h11v17|M15 9h5v12|M2 21h20|M8 8h3|M8 12h3|M8 16h3', clock:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M12 7v5l3 2', wrench:'M14 6a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9z', ban:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M6 6l12 12',
   help:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M9.5 9.2a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1 1-1.1 1.8|M12 17h.01', print:'M6 9V3h12v6|M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2|M6 14h12v7H6z|M18 12h.01'
 };
 function Icon({ name, size = 20 }: { name: string; size?: number }) {
@@ -122,6 +123,7 @@ export function App() {
   const submission = useRef(crypto.randomUUID());
   const [editing, setEditing] = useState<Asset | 'new' | null>(null);
   const [assetDraft, setAssetDraft] = useState<Record<string,string>>({});
+  const [locations, setLocations] = useState<Locations>({ buildings: [], floors: [], rooms: [] });
   const [assetError, setAssetError] = useState('');
   const [assetSaving, setAssetSaving] = useState(false);
   const [printTarget, setPrintTarget] = useState<PrintTarget | null>(null);
@@ -134,13 +136,13 @@ export function App() {
   const journalSubmission = useRef(crypto.randomUUID());
   const journalOpener = useRef<HTMLButtonElement | null>(null);
 
-  const resetPrivate = () => { setUser(null); setAssets([]); setChecks([]); setPlans([]); setPassport(null); setOrigins([]); setConfirmCheck(false); setJournalEditing(null); setGuide(false); };
+  const resetPrivate = () => { setUser(null); setAssets([]); setChecks([]); setPlans([]); setLocations({ buildings: [], floors: [], rooms: [] }); setPassport(null); setOrigins([]); setConfirmCheck(false); setJournalEditing(null); setGuide(false); };
   const closeGuide = () => { setGuide(false); setGuideSeen(true); localStorage.setItem(guideSeenKey, '1'); };
   const load = async () => {
-    const [inventory, journal, qr, planning] = await Promise.all([
-      api<{assets:Asset[]}>('assets'), api<{checks:Check[]}>('checks'), api<{origins:string[]}>('qr-origins'), api<{plans:Plan[]}>('plans')
+    const [inventory, journal, qr, planning, places] = await Promise.all([
+      api<{assets:Asset[]}>('assets'), api<{checks:Check[]}>('checks'), api<{origins:string[]}>('qr-origins'), api<{plans:Plan[]}>('plans'), api<Locations>('locations')
     ]);
-    setAssets(inventory.assets); setChecks(journal.checks); setOrigins(qr.origins); setPlans(planning.plans);
+    setAssets(inventory.assets); setChecks(journal.checks); setOrigins(qr.origins); setPlans(planning.plans); setLocations(places);
   };
   useEffect(() => {
     const restore = async () => {
@@ -170,7 +172,7 @@ export function App() {
   }, [user]);
   useEffect(() => {
     if (!user) return;
-    if (user.role !== 'admin' && (route.view === 'admin' || route.view === 'accounts')) navigate('workspace');
+    if (user.role !== 'admin' && (route.view === 'admin' || route.view === 'accounts' || route.view === 'locations')) navigate('workspace');
   }, [user, route.view]);
   useEffect(() => {
     if (!user || route.view !== 'workspace') return;
@@ -369,7 +371,7 @@ export function App() {
     { view:'scanner', label:t('nav.scanner'), icon:'scan', current: route.view === 'scanner' },
     { view:'journal', label:t('nav.journal'), icon:'journal', current: route.view === 'journal' },
     { view:'planning', label:t('nav.planning'), icon:'calendar', current: route.view === 'planning' },
-    ...(admin ? [{ view:'admin' as View, label:t('nav.admin'), icon:'shield', current: route.view === 'admin' }, { view:'accounts' as View, label:t('nav.accounts'), icon:'user', current: route.view === 'accounts' }] : [])
+    ...(admin ? [{ view:'admin' as View, label:t('nav.admin'), icon:'shield', current: route.view === 'admin' }, { view:'locations' as View, label:t('nav.locations'), icon:'building', current: route.view === 'locations' }, { view:'accounts' as View, label:t('nav.accounts'), icon:'user', current: route.view === 'accounts' }] : [])
   ];
   const equipment = (asset: Asset) => [
     { icon:'cpu', name:t('part.system'), model: asset.cpu, serial: asset.systemSerial },
@@ -377,8 +379,8 @@ export function App() {
     { icon:'keyboard', name:t('part.keyboard'), model: asset.keyboard, serial: asset.keyboardSerial },
     { icon:'mouse', name:t('part.mouse'), model: asset.mouse, serial: asset.mouseSerial }
   ].filter(part => part.model || part.serial);
-  const openEditor = (asset: Asset | 'new') => { setAssetError(''); setEditing(asset); setAssetDraft(asset === 'new' ? { status: statuses[0] } : { ...asset }); };
-  const roomLabel = (asset: Asset) => `${t('room', { n: asset.room })}${asset.building ? ` · ${asset.building}` : ''}`;
+  const openEditor = (asset: Asset | 'new') => { setAssetError(''); setEditing(asset); setAssetDraft(asset === 'new' ? { status: statuses[0] } : { ...asset, roomId: asset.roomId ?? '' } as unknown as Record<string,string>); };
+  const roomLabel = (asset: Asset) => `${t('room', { n: asset.room })}${asset.floor !== null && asset.floor !== undefined ? ` · ${t('floor.label', { n: asset.floor })}` : ''}${asset.building ? ` · ${asset.building}` : ''}`;
   const chipFilters = <>
     <p className="eyebrow-label">{t('filters.rooms')}</p>
     <div className="chip-row"><button className="fchip" aria-pressed={!room} onClick={() => setRoom('')}>{t('filters.all')} <span>{assets.length}</span></button>{rooms.map(item => <button key={item} className="fchip" aria-pressed={room === item} onClick={() => setRoom(item)}>№ {item} <span>{assets.filter(asset => asset.room === item).length}</span></button>)}</div>
@@ -420,9 +422,10 @@ export function App() {
             <section className="panel"><h2>{t('check.history')}</h2>{passport.checks.length ? <ol className="timeline">{passport.checks.map(item => <li key={item.id}><div className="tl-top"><strong>{value(item.result)}</strong><span className="muted">{date(item.checkedAt)}</span></div><span className="muted">{t('journal.by')} {item.inspector}</span>{item.note && <p>{item.note}</p>}</li>)}</ol> : <p className="muted">{t('check.noHistory')}</p>}</section></div></div>
         </> : <p className="muted">{t('passport.loading')}</p>}</section>}
       {route.view === 'accounts' && admin && <Accounts currentUserId={user.id}/>}
+      {route.view === 'locations' && admin && <LocationsPage locations={locations} onChanged={load}/>}
       {route.view === 'admin' && admin && <section className="page"><div className="heading"><div><span className="eyebrow dark">{t('admin.mode')}</span><h1>{t('admin.title')}</h1><p className="muted">{t('admin.lead')}</p></div><div className="head-actions"><button className="secondary" onClick={() => navigate('journal')}><Icon name="journal" size={18}/>{t('nav.journal')}</button></div></div>
         <div className="kpis"><Kpi label={t('kpi.total')} value={assets.length} hint={t('unit.units')} tone="info" icon="archive"/><Kpi label={t('kpi.active')} value={working} hint={`/ ${percent(working)}%`} tone="ok" icon="check" percent={percent(working)}/><Kpi label={t('kpi.attention')} value={repair + unchecked} hint={t('unit.units')} tone="bad" icon="warning"/><Kpi label={t('kpi.records')} value={checks.length} hint={t('unit.checks')} tone="info" icon="journal"/></div>
-        <section className="panel"><div className="admin-bar"><h2>{t('admin.list')}</h2><div className="head-actions"><button className="secondary" onClick={() => navigate('accounts')}><Icon name="user" size={18}/>{t('nav.accounts')}</button><button className="secondary" onClick={() => void print('assets')}><Icon name="print" size={18}/>{t('print.assets')}</button><button className="secondary" onClick={() => void downloadExcel().catch(error => setMessage(error.message))}><Icon name="download" size={18}/>{t('admin.csv')}</button><button className="primary" onClick={() => openEditor('new')}><Icon name="plus" size={18}/>{t('admin.addNew')}</button></div></div>
+        <section className="panel"><div className="admin-bar"><h2>{t('admin.list')}</h2><div className="head-actions"><button className="secondary" onClick={() => navigate('locations')}><Icon name="building" size={18}/>{t('nav.locations')}</button><button className="secondary" onClick={() => navigate('accounts')}><Icon name="user" size={18}/>{t('nav.accounts')}</button><button className="secondary" onClick={() => void print('assets')}><Icon name="print" size={18}/>{t('print.assets')}</button><button className="secondary" onClick={() => void downloadExcel().catch(error => setMessage(error.message))}><Icon name="download" size={18}/>{t('admin.csv')}</button><button className="primary" onClick={() => openEditor('new')}><Icon name="plus" size={18}/>{t('admin.addNew')}</button></div></div>
           <div className="admin-mobile-cards">{assets.map(item => <button className="asset-card" key={item.id} onClick={() => navigate('passport',item.id)}><span className="card-body"><span className="card-top"><span className="mono">{item.id}</span><Chip value={item.status}/></span><strong>{item.name}</strong><span className="meta"><span>{roomLabel(item)}</span><span><Icon name="clock" size={14}/> {t('checkedOn', { d: date(lastChecks.get(item.id)) })}</span></span></span><span className="card-go"><Icon name="chevron"/></span></button>)}</div>
           <div className="table-wrap"><table><thead><tr><th>{t('admin.colCode')}</th><th>{t('f.name')}</th><th>{t('f.room')}</th><th>{t('admin.colLast')}</th><th>{t('admin.colStatus')}</th><th><span className="sr">{t('admin.colAction')}</span></th></tr></thead><tbody>{assets.map(item => <tr key={item.id}><td className="mono">#{item.id}</td><td><strong>{item.name}</strong></td><td>№ {item.room}{item.building ? <small>{item.building}</small> : null}</td><td>{date(lastChecks.get(item.id))}</td><td><Chip value={item.status}/></td><td><button className="ghost" onClick={() => navigate('passport',item.id)}>{t('admin.passport')} <Icon name="chevron" size={16}/></button></td></tr>)}</tbody></table></div>
           {!assets.length && <p className="muted pad">{t('admin.none')}</p>}</section></section>}
@@ -440,7 +443,7 @@ export function App() {
       {journalError && <p className="error" role="alert">{t('journal.error', {e:t(journalError)})}</p>}
       <div className="journal-edit-actions">{journalEditing !== 'new' && <button type="button" className="danger" onClick={() => void deleteJournalCheck()} disabled={journalBusy}>{t('journal.delete')}</button>}<button type="button" className="secondary" onClick={closeJournalEditor} disabled={journalBusy}>{t('journal.cancel')}</button><button type="submit" className="primary" disabled={journalBusy}>{journalBusy ? t('journal.saving') : t('journal.save')}</button></div>
     </form></section></div>}</Presence>
-    <Presence show={!!editing && admin}>{() => editing && <AssetEditor editing={editing} draft={assetDraft} rooms={rooms} setDraft={setAssetDraft} onClose={() => setEditing(null)} onSave={saveAsset} onDelete={() => void deleteAsset()} error={assetError} saving={assetSaving}/>}</Presence>
+    <Presence show={!!editing && admin}>{() => editing && <AssetEditor editing={editing} draft={assetDraft} rooms={rooms} locations={locations} setDraft={setAssetDraft} onClose={() => setEditing(null)} onSave={saveAsset} onDelete={() => void deleteAsset()} error={assetError} saving={assetSaving}/>}</Presence>
     <Presence show={guide}>{() => <Guide onClose={closeGuide}/>}</Presence>
     {printTarget && <PrintSheet target={printTarget} assets={printTarget === 'assets' ? route.view === 'admin' ? assets : visible : assets} checks={shown} asset={passport?.asset || null} qrSrc={printQrSrc} lastChecks={lastChecks}/>}
   </div>;

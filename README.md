@@ -41,6 +41,7 @@ psql "$CAMPUSASSET_DB_OWNER_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261
 psql "$CAMPUSASSET_DB_OWNER_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202611270001_inspection_plans.sql
 psql "$CAMPUSASSET_DB_OWNER_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202611270002_account_audit.sql
 psql "$CAMPUSASSET_DB_OWNER_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202611270003_journal_management.sql
+psql "$CAMPUSASSET_DB_OWNER_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202611280001_locations.sql
 psql "$CAMPUSASSET_DB_OWNER_URL" -v ON_ERROR_STOP=1
 ```
 

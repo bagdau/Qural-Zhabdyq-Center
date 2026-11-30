@@ -30,3 +30,6 @@ fi
 if [ "$(psql -At -h "$HOST" -U postgres -d "$DB" -c "select count(*) from information_schema.columns where table_schema='campusasset' and table_name='inspections' and column_name='deleted_at'")" = "0" ]; then
   psql -v ON_ERROR_STOP=1 -h "$HOST" -U postgres -d "$DB" -f /migrations/202611270003_journal_management.sql
 fi
+if [ "$(psql -At -h "$HOST" -U postgres -d "$DB" -c "select count(*) from information_schema.tables where table_schema='campusasset' and table_name='buildings'")" = "0" ]; then
+  psql -v ON_ERROR_STOP=1 -h "$HOST" -U postgres -d "$DB" -f /migrations/202611280001_locations.sql
+fi

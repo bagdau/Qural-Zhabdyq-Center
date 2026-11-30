@@ -4,6 +4,7 @@ import { authenticate, finishPasswordRecovery, publicOrigin, refresh, requestPas
 import { createAccount, inviteAccount, listAccounts, updateAccount } from './auth-admin.js';
 import { makeStore } from './store.js';
 import { HttpError, record, User } from './types.js';
+import type { LocationKind } from './types.js';
 import { ID_REGEX } from './validation.js';
 import { makeXlsx } from './export-xlsx.js';
 
@@ -112,6 +113,16 @@ export function makeHandler(pool: pg.Pool) {
           'Content-Length': data.length
         }).end(data);
         return;
+      }
+      if (method === 'GET' && pathname === '/api/locations') return json(res,200,await store.locations());
+      const locationPath = /^\/api\/locations\/(buildings|floors|rooms)(?:\/([0-9a-f-]{36}))?$/i.exec(pathname);
+      if (locationPath) {
+        requireAdmin(user);
+        const kind = locationPath[1]!.toLowerCase() as LocationKind;
+        const locationId = locationPath[2]?.toLowerCase();
+        if (!locationId && method === 'POST') return json(res,201,{ location:await store.createLocation(kind,await bodyJson(req),user) });
+        if (locationId && method === 'PATCH') { const location = await store.updateLocation(kind,locationId,await bodyJson(req),user); if (!location) throw new HttpError(404,'Объект табылмады.'); return json(res,200,{ location }); }
+        if (locationId && method === 'DELETE') { if (!await store.deleteLocation(kind,locationId,user)) throw new HttpError(404,'Объект табылмады.'); return json(res,200,{ ok:true }); }
       }
       if (pathname === '/api/assets') {
         if (method === 'GET') return json(res,200,{assets:await store.list()});
