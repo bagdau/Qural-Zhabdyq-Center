@@ -38,7 +38,7 @@ export function usePopoverStyle(open: boolean, anchor: RefObject<HTMLElement | n
         left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
         ...(up ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
         minWidth: width,
-        maxHeight: Math.max(180, Math.min(420, up ? above : below)),
+        maxHeight: Math.max(180, Math.min(480, up ? above : below)),
         transformOrigin: up ? 'bottom center' : 'top center'
       });
     };

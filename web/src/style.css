@@ -236,3 +236,5 @@ html:not([data-vt]) .sidebar{view-transition-name:chrome-sidebar}html:not([data-
 .edit-section>.form-grid,.component-list{padding:0 16px 16px}.full-field{grid-column:1/-1}.component-list{display:grid;gap:12px}.component-row{border:1px solid var(--line);border-radius:var(--r-m);margin:0;padding:10px 12px 14px;min-width:0}.component-row legend{font-weight:700;padding:0 6px}.component-row .form-grid{gap:12px}
 .edit-footer{border-top:1px solid var(--line);margin-top:auto}.edit-footer .actions{margin:0}.edit-footer button{white-space:nowrap}
 @media(max-width:560px){.asset-editor-backdrop{align-items:flex-end;padding:0}.edit-modal{width:100%;max-height:94dvh;border-radius:var(--r-xl) var(--r-xl) 0 0}.edit-header,.edit-footer{padding:12px 16px}.edit-body{padding:16px}.edit-footer{padding-bottom:max(12px,env(safe-area-inset-bottom))}.edit-footer .actions{flex:1}.edit-footer .actions button{flex:1}.edit-section summary .muted{display:block;margin-top:4px}.basic-fields{gap:12px}}
+
+.calendar{overflow-y:auto}
