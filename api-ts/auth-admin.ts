@@ -42,7 +42,7 @@ async function adminCall(path: string, init: { method?: string; body?: object } 
     if (response.status === 422) throw new HttpError(409, 'Электрондық пошта тіркелген немесе деректер дұрыс емес.');
     throw new HttpError(400, 'Пайдаланушы деректерін сақтау мүмкін болмады.');
   }
-  return response.json();
+  return response.json().catch(() => ({}));
 }
 
 function asAccount(raw: AuthUser): Account {
@@ -86,6 +86,18 @@ export async function inviteAccount(body: Record<string, unknown>): Promise<Acco
   if (!invited.id) throw new HttpError(503, 'Шақыруды сақтау мүмкін болмады.');
   const result = await adminCall(`admin/users/${invited.id}`, { method: 'PUT', body: { app_metadata: { ...invited.app_metadata, campusasset_role: role, campusasset_name: name } } }) as AuthUser;
   return asAccount(result);
+}
+
+export async function deleteAccount(id: string, actorId: string): Promise<Account> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, 'Пайдаланушы ID-і дұрыс емес.');
+  if (id.toLowerCase() === actorId.toLowerCase()) throw new HttpError(409, 'Өз тіркелгіңізді өшіруге болмайды.');
+  const target = asAccount(await adminCall(`admin/users/${id}`) as AuthUser);
+  if (target.role === 'admin') {
+    const others = (await listAccounts()).filter(account => account.role === 'admin' && account.id !== target.id);
+    if (!others.length) throw new HttpError(409, 'Соңғы әкімшіні өшіруге болмайды.');
+  }
+  await adminCall(`admin/users/${id}`, { method: 'DELETE' });
+  return target;
 }
 
 export async function updateAccount(id: string, body: Record<string, unknown>): Promise<Account> {

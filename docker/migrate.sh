@@ -33,3 +33,6 @@ fi
 if [ "$(psql -At -h "$HOST" -U postgres -d "$DB" -c "select count(*) from information_schema.tables where table_schema='campusasset' and table_name='buildings'")" = "0" ]; then
   psql -v ON_ERROR_STOP=1 -h "$HOST" -U postgres -d "$DB" -f /migrations/202611280001_locations.sql
 fi
+if [ "$(psql -At -h "$HOST" -U postgres -d "$DB" -c "select count(*) from pg_constraint where conname='audit_events_action_check' and pg_get_constraintdef(oid) like '%account.delete%'")" = "0" ]; then
+  psql -v ON_ERROR_STOP=1 -h "$HOST" -U postgres -d "$DB" -f /migrations/202611290001_account_delete_audit.sql
+fi

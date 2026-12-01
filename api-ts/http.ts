@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type pg from 'pg';
 import { authenticate, finishPasswordRecovery, publicOrigin, refresh, requestPasswordRecovery, signIn, signOut, verifyPasswordRecovery } from './auth.js';
-import { createAccount, inviteAccount, listAccounts, updateAccount } from './auth-admin.js';
+import { createAccount, deleteAccount, inviteAccount, listAccounts, updateAccount } from './auth-admin.js';
 import { makeStore } from './store.js';
 import { HttpError, record, User } from './types.js';
 import type { LocationKind } from './types.js';
@@ -45,10 +45,10 @@ function guardMutation(req: IncomingMessage): void {
 }
 export function makeHandler(pool: pg.Pool) {
   const store = makeStore(pool);
-  const auditAccount = async (actor: User, action: string, accountId: string, fields: string[] = []) => {
+  const auditAccount = async (actor: User, action: string, accountId: string, fields: string[] = [], extra: Record<string, unknown> = {}) => {
     try {
       await pool.query('insert into campusasset.audit_events (actor_id,actor_email,action,asset_id,details) values ($1,$2,$3,$4,$5::jsonb)',
-        [actor.id,actor.email,action,null,JSON.stringify({ accountId, fields:fields.filter(field => ['email','name','role','password'].includes(field)) })]);
+        [actor.id,actor.email,action,null,JSON.stringify({ accountId, fields:fields.filter(field => ['email','name','role','password'].includes(field)), ...extra })]);
     } catch { console.warn('Qural-Zhabdyq account audit write failed after Auth update.'); }
   };
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -84,6 +84,12 @@ export function makeHandler(pool: pg.Pool) {
       }
       if (pathname === '/api/admin/users/invite' && method === 'POST') { requireAdmin(user); if (process.env.EMAIL_INVITES_ENABLED === '0') throw new HttpError(503,'Пошта арқылы шақыру әзірге қолжетімсіз. Пайдаланушыны бастапқы құпиясөзбен қосыңыз.'); const account = await inviteAccount(await bodyJson(req)); await auditAccount(user,'account.invite',account.id,['email','name','role']); return json(res,201,{user:account}); }
       const accountPath = /^\/api\/admin\/users\/([0-9a-f-]{36})$/i.exec(pathname);
+      if (accountPath && method === 'DELETE') {
+        requireAdmin(user);
+        const removed = await deleteAccount(accountPath[1]!,user.id);
+        await auditAccount(user,'account.delete',removed.id,[],{ email:removed.email, role:removed.role });
+        return json(res,200,{ ok:true });
+      }
       if (accountPath && method === 'PATCH') {
         requireAdmin(user);
         const change = await bodyJson(req);
