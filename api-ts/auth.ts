@@ -36,8 +36,10 @@ async function call(endpoint: string, options: { access?: string; body?: unknown
   return response;
 }
 function identity(user: SupabaseUser): User {
-  const role = user?.app_metadata?.campusasset_role;
-  if (!user?.id || !user.email || (role !== 'admin' && role !== 'teacher' && role !== 'employee' && role !== 'specialist')) throw new HttpError(403, 'Бұл тіркелгіге жүйеге кіру рұқсаты берілмеген.');
+  const stored = user?.app_metadata?.campusasset_role;
+  // Ескі «teacher» рөлі жойылды: бұрын жасалған тіркелгілер маман ретінде жұмыс істей береді.
+  const role = stored === 'teacher' ? 'specialist' : stored;
+  if (!user?.id || !user.email || (role !== 'admin' && role !== 'employee' && role !== 'specialist')) throw new HttpError(403, 'Бұл тіркелгіге жүйеге кіру рұқсаты берілмеген.');
   const name = user.app_metadata?.campusasset_name;
   return { id: user.id, email: user.email, role, name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 100) : user.email.slice(0, 100) };
 }

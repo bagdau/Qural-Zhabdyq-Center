@@ -8,7 +8,7 @@
 - `docker compose config` және оқшауланған `docker compose -p qural_check up --build -d` — web/API образдары жиналды; PostgreSQL мен API health checks өтті. `/api/health` 200, `/computer/TEST-PC-001` 200 (SPA беті) қайтарды.
 - Синтетикалық `TEST-PC-001` жазбасы енгізіліп, `db api web` restart кейін сақталды. `pg_dump` көшірмесі бөлек `campusasset_restore` сынақ БД-сына `pg_restore` арқылы қайтарылды; ID сол жерде табылды.
 - Жүйеге кірмеген тікелей сұраулар: паспорт, QR PNG, журнал және CSV — әрқайсысы 401.
-- Жергілікті Supabase GoTrue Auth: `admin@local.test` және `teacher@local.test` кірді (200); екеуі де жабдық тізімін оқыды (200). Мұғалімнің CSV және жабдық қосу сұраулары 403, қонақтың жабдық тізімі 401. Рөлдер тек Auth `app_metadata` өрісінде екені тексерілді.
+- Жергілікті Supabase GoTrue Auth: `admin@local.test` және `teacher@local.test` кірді (200); екеуі де жабдық тізімін оқыды (200). Маманның CSV және жабдық қосу сұраулары 403, қонақтың жабдық тізімі 401. Рөлдер тек Auth `app_metadata` өрісінде екені тексерілді.
 
 ## Нақты телефонда тексерілді
 

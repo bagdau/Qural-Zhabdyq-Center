@@ -8,7 +8,7 @@ const body = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ aud: 'authentic
 const token = body + '.' + createHmac('sha256', secret).update(body).digest('base64url');
 const users = [
   { email: process.env.LOCAL_ADMIN_EMAIL, password: process.env.LOCAL_ADMIN_PASSWORD, role: 'admin', name: 'Сынақ әкімшісі' },
-  { email: process.env.LOCAL_TEACHER_EMAIL, password: process.env.LOCAL_TEACHER_PASSWORD, role: 'teacher', name: 'Сынақ мұғалімі' }
+  { email: process.env.LOCAL_TEACHER_EMAIL, password: process.env.LOCAL_TEACHER_PASSWORD, role: 'specialist', name: 'Сынақ маманы' }
 ];
 for (const user of users) {
   if (!user.email || !user.password) throw new Error(`Missing local ${user.role} test credentials.`);

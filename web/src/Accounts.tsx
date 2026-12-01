@@ -3,9 +3,9 @@ import { api } from './api';
 import { useI18n } from './i18n';
 import './accounts.css';
 
-type AccountRole = 'admin' | 'teacher' | 'employee' | 'specialist';
+type AccountRole = 'admin' | 'employee' | 'specialist';
 type Account = { id: string; email: string; name: string; role: AccountRole | null; createdAt: string; lastSignInAt: string | null };
-const roles: AccountRole[] = ['teacher', 'employee', 'specialist', 'admin'];
+const roles: AccountRole[] = ['specialist', 'employee', 'admin'];
 
 export function Accounts({ currentUserId }: { currentUserId: string }) {
   const { t, date } = useI18n();
@@ -18,11 +18,11 @@ export function Accounts({ currentUserId }: { currentUserId: string }) {
   const [editing, setEditing] = useState<Account | null>(null);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
-  const [role, setRole] = useState<AccountRole | null>('teacher');
+  const [role, setRole] = useState<AccountRole | null>('specialist');
   const [password, setPassword] = useState('');
   const refresh = async () => { const data = await api<{ users: Account[] }>('admin/users'); setUsers(data.users); };
   useEffect(() => { let live = true; api<{ users: Account[] }>('admin/users').then(data => { if (live) setUsers(data.users); }).catch(cause => { if (live) setError((cause as Error).message); }).finally(() => { if (live) setLoading(false); }); return () => { live = false; }; }, []);
-  const showNew = () => { setEditing(null); setEmail(''); setName(''); setRole('teacher'); setPassword(''); setError(''); setNotice(''); setOpen(true); };
+  const showNew = () => { setEditing(null); setEmail(''); setName(''); setRole('specialist'); setPassword(''); setError(''); setNotice(''); setOpen(true); };
   const showEdit = (user: Account) => { setEditing(user); setEmail(user.email); setName(user.name); setRole(user.role); setPassword(''); setError(''); setNotice(''); setOpen(true); };
   const close = () => { if (busy) return; setPassword(''); setOpen(false); };
   useEffect(() => { if (!open) return; const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && !busy) close(); }; document.addEventListener('keydown', onKey); return () => document.removeEventListener('keydown', onKey); }, [open, busy]);

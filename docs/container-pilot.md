@@ -9,7 +9,7 @@ Node.js 24 және Docker Engine/Compose қажет. Compose ішінде же�
 | Рөл | Email | Құпиясөз |
 | --- | --- | --- |
 | Әкімші | `admin@local.test` | `admin123` |
-| Мұғалім | `teacher@local.test` | `teacher123` |
+| Маман | `teacher@local.test` | `teacher123` |
 
 Бұл тіркелгілер мен құпиясөздер тек `localhost` стенді үшін; сыртқа жарияланатын пилотта оларды қолданбаңыз. Рөлдер GoTrue `app_metadata` өрісіне жазылады, `user_metadata` қолданылмайды. GoTrue контейнерінің порты сыртқа шықпайды. API оның ішкі `http://auth:9999` URL-ін пайдаланады; `SUPABASE_PUBLISHABLE_KEY` жергілікті тікелей GoTrue қосылымында тек талап етілетін `apikey` тақырыбының сынақ мәні, сыртқы Supabase кілті емес.
 

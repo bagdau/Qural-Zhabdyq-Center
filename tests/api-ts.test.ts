@@ -5,8 +5,8 @@ import { once } from 'node:events';
 import type pg from 'pg';
 import { makeHandler } from '../api-ts/http.ts';
 
-test('TypeScript API denies guests and teacher mutations, including revoked roles', async t => {
-  let teacherRole: string | undefined = 'teacher';
+test('TypeScript API denies guests and specialist mutations, including revoked roles', async t => {
+  let teacherRole: string | undefined = 'specialist';
   const auth = http.createServer((req, res) => {
     if (req.url !== '/auth/v1/user') return res.writeHead(404).end();
     res.setHeader('Content-Type','application/json');

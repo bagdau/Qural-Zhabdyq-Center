@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import type pg from 'pg';
 import { makeHandler } from '../api-ts/http.ts';
 
-test('admin can correct and soft-delete a check while teachers cannot', async t => {
+test('admin can correct and soft-delete a check while specialists cannot', async t => {
   let role = 'admin';
   const auth = http.createServer((req, res) => {
     if (req.url !== '/user') return res.writeHead(404).end();
@@ -60,7 +60,7 @@ test('admin can correct and soft-delete a check while teachers cannot', async t 
   assert.ok(statements.some(sql => sql.includes("set status='completed',completed_at=$2,inspection_id=$3")));
   assert.equal(auditDetails[0]?.action,'check.update');
   assert.equal(auditDetails[0]?.details.checkId,'CHK-123');
-  role = 'teacher';
+  role = 'specialist';
   assert.equal((await mutate('PATCH',{note:'No'})).status,403);
   assert.equal((await mutate('DELETE')).status,403);
   role = 'admin';

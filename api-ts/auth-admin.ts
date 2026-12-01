@@ -1,11 +1,11 @@
 import { createHmac } from 'node:crypto';
 import { HttpError } from './types.js';
 
-export type AccountRole = 'admin' | 'teacher' | 'employee' | 'specialist';
+export type AccountRole = 'admin' | 'employee' | 'specialist';
 export type Account = { id: string; email: string; name: string; role: AccountRole | null; createdAt: string; lastSignInAt: string | null };
 type AuthUser = { id?: string; email?: string; app_metadata?: Record<string, unknown>; created_at?: string; last_sign_in_at?: string | null };
 
-const roles = new Set<AccountRole>(['admin', 'teacher', 'employee', 'specialist']);
+const roles = new Set<AccountRole>(['admin', 'employee', 'specialist']);
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const basePath = () => (process.env.SUPABASE_AUTH_BASE_PATH || '/auth/v1/').replace(/\/?$/, '/');
 
@@ -51,7 +51,7 @@ function asAccount(raw: AuthUser): Account {
   return {
     id: String(raw.id || ''), email: String(raw.email || ''),
     name: typeof name === 'string' && name.trim() ? name.trim() : String(raw.email || ''),
-    role: typeof role === 'string' && roles.has(role as AccountRole) ? role as AccountRole : null,
+    role: role === 'teacher' ? 'specialist' : typeof role === 'string' && roles.has(role as AccountRole) ? role as AccountRole : null,
     createdAt: String(raw.created_at || ''), lastSignInAt: raw.last_sign_in_at || null
   };
 }

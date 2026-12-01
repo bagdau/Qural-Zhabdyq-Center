@@ -48,7 +48,7 @@ test('only admins change buildings, floors and rooms; rules keep the structure c
     body: body ? JSON.stringify(body) : undefined
   });
 
-  role = 'teacher';
+  role = 'specialist';
   assert.equal((await call('POST', '/buildings', { name: 'Main' })).status, 403);
   assert.equal((await call('DELETE', `/rooms/${room}`)).status, 403);
   assert.equal((await call('GET', '')).status, 200, 'any signed-in role can read the structure');

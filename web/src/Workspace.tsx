@@ -3,7 +3,7 @@ import type { Plan } from './Planning';
 import { useI18n } from './i18n';
 import './workspace.css';
 
-type WorkspaceRole = 'teacher' | 'employee' | 'specialist';
+type WorkspaceRole = 'employee' | 'specialist';
 type Props = {
   role: WorkspaceRole;
   name: string;
