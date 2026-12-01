@@ -238,3 +238,9 @@ html:not([data-vt]) .sidebar{view-transition-name:chrome-sidebar}html:not([data-
 @media(max-width:560px){.asset-editor-backdrop{align-items:flex-end;padding:0}.edit-modal{width:100%;max-height:94dvh;border-radius:var(--r-xl) var(--r-xl) 0 0}.edit-header,.edit-footer{padding:12px 16px}.edit-body{padding:16px}.edit-footer{padding-bottom:max(12px,env(safe-area-inset-bottom))}.edit-footer .actions{flex:1}.edit-footer .actions button{flex:1}.edit-section summary .muted{display:block;margin-top:4px}.basic-fields{gap:12px}}
 
 .calendar{overflow-y:auto}
+
+/* Журнал: кең экранда 4 баған (3 — орташа, 2 — шағын), карточкалар көбірек сыяды */
+@media(min-width:561px){.cards.journal{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1100px){.cards.journal{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1500px){.cards.journal{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:1024px){.content:has(.cards.journal){width:100%;max-width:1760px}}
