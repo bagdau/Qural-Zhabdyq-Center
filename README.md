@@ -1,5 +1,5 @@
 # Qural-Zhabdyq Center
-Веб-қосымша: https://campusasset.vercel.app/
+Веб-қосымша: https://qural.senim-office.kz 
 
 Университеттің компьютерлері мен құрамдас жабдықтарын QR-код арқылы түгендеу. Жаңа оқшауланған стенд React + TypeScript, Node.js + TypeScript және PostgreSQL Docker Compose арқылы іске қосылады. Бұрынғы Vercel нұсқасы репозиторийде сақталған. [Контейнерлік стендті іске қосу, резервтік көшіру және қалпына келтіру](docs/container-pilot.md).
 
